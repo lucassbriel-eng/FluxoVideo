@@ -422,7 +422,7 @@ final class Viewer extends LinearLayout {
                             Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(out);
             c.translate(-b.left, -b.top);
-            onDraw(c);
+            c.drawBitmap(bitmap, null, bounds(), paint);
             return out;
         }
 

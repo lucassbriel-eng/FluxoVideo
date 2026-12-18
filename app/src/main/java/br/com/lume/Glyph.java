@@ -11,6 +11,7 @@ final class Glyph extends View {
     private final int ink;
     private final float size;
     private Canvas c;
+    private final Path contour = new Path();
 
     Glyph(Context context, String name, int ink, float dp) {
         super(context);
@@ -24,7 +25,8 @@ final class Glyph extends View {
     }
 
     private void line(float... a) {
-        Path path = new Path();
+        Path path = contour;
+        path.rewind();
         path.moveTo(a[0], a[1]);
         for (int i = 2; i < a.length; i += 2) path.lineTo(a[i], a[i + 1]);
         c.drawPath(path, p);
@@ -65,7 +67,8 @@ final class Glyph extends View {
             case "heart":
             case "love":
                 if (name.equals("love")) fill();
-                Path h = new Path();
+                Path h = contour;
+                h.rewind();
                 h.moveTo(12, 21);
                 h.cubicTo(9, 19, 2, 14, 2, 8.5f);
                 h.cubicTo(2, 3, 8, 1.1f, 12, 6.2f);
@@ -219,7 +222,8 @@ final class Glyph extends View {
                 dot(16, 15, 5);
                 break;
             case "eye":
-                Path eye = new Path();
+                Path eye = contour;
+                eye.rewind();
                 eye.moveTo(2, 12);
                 eye.quadTo(12, -2, 22, 12);
                 eye.quadTo(12, 26, 2, 12);

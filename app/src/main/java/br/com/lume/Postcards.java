@@ -8,6 +8,7 @@ import android.view.View;
 final class Postcards extends View {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Canvas canvas;
+    private final Path tree = new Path();
 
     Postcards(Context context) {
         super(context);
@@ -101,7 +102,8 @@ final class Postcards extends View {
             int y = 78 + (i % 2) * 8 + i * 11;
             color(0xff241c4f);
             for (int j = 0; j < 3; j++) {
-                Path pine = new Path();
+                Path pine = tree;
+                pine.rewind();
                 pine.moveTo(x, y + 10 * j);
                 pine.lineTo(x - 7 - j * 3, y + 24 + j * 13);
                 pine.lineTo(x + 7 + j * 3, y + 24 + j * 13);

@@ -259,7 +259,9 @@ final class Editor extends LinearLayout {
                                                         else h = 1f / fraction;
                                                     }
                                                     state.crop.set(
-                                                            (1 - w) / 2, (1 - h) / 2, (1 + w) / 2,
+                                                            (1 - w) / 2,
+                                                            (1 - h) / 2,
+                                                            (1 + w) / 2,
                                                             (1 + h) / 2);
                                                 })));
             }
@@ -383,6 +385,8 @@ final class Editor extends LinearLayout {
     private final class Preview extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final RectF bounds = new RectF(), box = new RectF(), anchor = new RectF();
+        private final State untouched = new State();
+        private final RectF area = new RectF();
         private int corner;
         private float startX, startY;
 
@@ -395,9 +399,10 @@ final class Editor extends LinearLayout {
         @Override
         protected void onDraw(Canvas c) {
             if (getWidth() < 1 || getHeight() < 1) return;
-            State s = original ? new State() : state;
+            State s = original ? untouched : state;
             boolean cut = section == 0 && !original;
-            RectF area = cut ? new RectF(0, 0, s.width(src), s.height(src)) : s.bounds(src);
+            if (cut) area.set(0, 0, s.width(src), s.height(src));
+            else area.set(s.bounds(src));
             float pad = a.dp(cut ? 17 : 2);
             float scale =
                     Math.max(
