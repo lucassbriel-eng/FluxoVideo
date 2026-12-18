@@ -43,6 +43,7 @@ public final class MainActivity extends Ui {
     private FrameLayout content;
     private EditText field;
     private Viewer viewer;
+    private int kind;
     private Editor editor;
     private final Runnable refresh = this::load;
     private final Runnable applySearch =
@@ -125,6 +126,7 @@ public final class MainActivity extends Ui {
         if (!observerOn)
             try {
                 getContentResolver().registerContentObserver(Photos.LIB, true, observer);
+                getContentResolver().registerContentObserver(Photos.VIDEOS, true, observer);
                 observerOn = true;
             } catch (SecurityException ignored) {
             }
@@ -204,7 +206,7 @@ public final class MainActivity extends Ui {
                                         render(true);
                                         toast(
                                                 "Não foi possível ler a galeria. Confira o acesso"
-                                                    + " às fotos.");
+                                                        + " aos arquivos.");
                                     }
                                 });
                     }
@@ -216,16 +218,19 @@ public final class MainActivity extends Ui {
     }
 
     private boolean full() {
-        return granted(
-                Build.VERSION.SDK_INT >= 33
-                        ? Manifest.permission.READ_MEDIA_IMAGES
-                        : Manifest.permission.READ_EXTERNAL_STORAGE);
+        return Build.VERSION.SDK_INT < 33
+                ? granted(Manifest.permission.READ_EXTERNAL_STORAGE)
+                : granted(Manifest.permission.READ_MEDIA_IMAGES)
+                        && granted(Manifest.permission.READ_MEDIA_VIDEO);
     }
 
     private boolean limited() {
-        return Build.VERSION.SDK_INT >= 34
-                && !full()
-                && granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED);
+        return !full()
+                && Build.VERSION.SDK_INT >= 33
+                && (granted(Manifest.permission.READ_MEDIA_IMAGES)
+                        || granted(Manifest.permission.READ_MEDIA_VIDEO)
+                        || (Build.VERSION.SDK_INT >= 34
+                                && granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)));
     }
 
     private void access() {
@@ -237,17 +242,17 @@ public final class MainActivity extends Ui {
             requestPermissions(
                     new String[] {
                         Manifest.permission.READ_MEDIA_IMAGES,
+                        Manifest.permission.READ_MEDIA_VIDEO,
                         Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
                     },
                     READ);
-        else
+        else if (Build.VERSION.SDK_INT >= 33)
             requestPermissions(
                     new String[] {
-                        Build.VERSION.SDK_INT >= 33
-                                ? Manifest.permission.READ_MEDIA_IMAGES
-                                : Manifest.permission.READ_EXTERNAL_STORAGE
+                        Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO
                     },
                     READ);
+        else requestPermissions(new String[] {Manifest.permission.READ_EXTERNAL_STORAGE}, READ);
     }
 
     void writing(Runnable next) {
@@ -276,8 +281,8 @@ public final class MainActivity extends Ui {
 
     private void accessMenu() {
         menu(
-                "Acesso às fotos",
-                opt("photo", "Escolher fotos", this::pick),
+                "Acesso à galeria",
+                opt("photo", "Escolher arquivos", this::pick),
                 full()
                         ? null
                         : opt(
@@ -300,7 +305,8 @@ public final class MainActivity extends Ui {
         Intent i =
                 new Intent(Intent.ACTION_OPEN_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("image/*")
+                        .setType("*/*")
+                        .putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"image/*", "video/*"})
                         .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                         .addFlags(
                                 Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -368,13 +374,13 @@ public final class MainActivity extends Ui {
                     ok++;
                 } catch (SecurityException ignored) {
                 }
-            if (ok != uris.size()) toast("Algumas fotos não puderam ser autorizadas.");
+            if (ok != uris.size()) toast("Alguns arquivos não puderam ser autorizados.");
             navigate(FEED, null);
             load();
         } else if (code == TRASH || code == RESTORE) {
             clearSelection();
             if (viewer != null) closeViewer();
-            toast(code == TRASH ? "Fotos na lixeira do Android." : "Fotos restauradas.");
+            toast(code == TRASH ? "Itens na lixeira do Android." : "Itens restaurados.");
             load();
         }
     }
@@ -387,6 +393,7 @@ public final class MainActivity extends Ui {
         clearSelection();
         searching = false;
         hideKeyboard();
+        kind = 0;
         if (switchingBin) {
             ready = false;
             library = new ArrayList<>();
@@ -446,7 +453,7 @@ public final class MainActivity extends Ui {
     private String heading() {
         if (collection != null && groups.containsKey(collection))
             return groups.get(collection).name;
-        return new String[] {"Fotos", "Álbuns", "Favoritas", "Arquivo", "Lixeira"}[tab];
+        return new String[] {"Galeria", "Álbuns", "Favoritos", "Arquivo", "Lixeira"}[tab];
     }
 
     /** Build folder and personal album indexes only while the album tab is visible. */
@@ -499,6 +506,7 @@ public final class MainActivity extends Ui {
         for (Photo p : source) {
             if (tab != BIN && archive.contains(p.id) != (tab == ARCHIVE)) continue;
             if (tab == STARS && !favorites.contains(p.id)) continue;
+            if ((kind == 1 && p.video()) || (kind == 2 && !p.video())) continue;
             if (!q.isEmpty() && !match.contains(p.id) && !p.search().contains(q)) continue;
             visible.add(p);
         }
@@ -544,7 +552,7 @@ public final class MainActivity extends Ui {
         if (inSelection()) {
             if (!selected.isEmpty()) selectionActions(page);
             else {
-                TextView hint = label("Toque nas fotos para selecionar", 14, muted);
+                TextView hint = label("Toque nos itens para selecionar", 14, muted);
                 page.addView(hint, wh(MATCH, dp(54)));
             }
         } else if (!searching && collection == null && tab <= STARS) nav(page);
@@ -581,7 +589,7 @@ public final class MainActivity extends Ui {
         gap(copy, 12);
         TextView intro =
                 text(
-                        "Organize, edite e imprima suas fotos. Escolha quais imagens o Lume pode"
+                        "Organize e edite fotos e vídeos. Escolha quais arquivos o Lume pode"
                             + " acessar.",
                         16,
                         muted);
@@ -589,11 +597,11 @@ public final class MainActivity extends Ui {
         intro.setLineSpacing(dp(4), 1);
         copy.addView(intro, wh(MATCH, WRAP));
         gap(copy, 28);
-        TextView allow = pill("Acessar minhas fotos", WHITE, 0xff6939c9, this::access);
+        TextView allow = pill("Acessar fotos e vídeos", WHITE, 0xff6939c9, this::access);
         allow.setTextSize(16);
         copy.addView(allow, wh(MATCH, dp(54)));
         gap(copy, 10);
-        TextView choose = pill("Escolher algumas fotos", accent, tint, this::pick);
+        TextView choose = pill("Escolher alguns arquivos", accent, tint, this::pick);
         choose.setTextSize(16);
         copy.addView(choose, wh(MATCH, dp(54)));
         hero.addView(
@@ -610,7 +618,7 @@ public final class MainActivity extends Ui {
             privacy.setGravity(Gravity.CENTER);
             privacy.addView(icon("lock", muted, 15), wh(dp(20), dp(22)));
             gap(privacy, 5);
-            privacy.addView(text("Suas fotos ficam no aparelho", 13, muted));
+            privacy.addView(text("Seus arquivos ficam no aparelho", 13, muted));
             page.addView(privacy, wh(MATCH, dp(54)));
         }
     }
@@ -672,22 +680,54 @@ public final class MainActivity extends Ui {
                                 keyboard(field, true);
                             }));
         if (tab == FEED) bar.addView(button("camera", "Tirar foto", fg, this::camera));
-        if (custom()) bar.addView(button("plus", "Adicionar fotos", accent, this::selectForAlbum));
+        if (custom()) bar.addView(button("plus", "Adicionar itens", accent, this::selectForAlbum));
         if (albumList())
             bar.addView(
                     button("plus", "Criar álbum", accent, () -> newAlbum(Collections.emptyList())));
         bar.addView(button("more", "Mais opções", fg, this::more));
+        if (tab == FEED && !inSelection()) {
+            LinearLayout chips = row();
+            chips.setPadding(side(), 0, side(), dp(4));
+            String[] names = {"Tudo", "Fotos", "Vídeos"};
+            for (int index = 0; index < 3; index++) {
+                int target = index;
+                TextView select =
+                        pill(
+                                names[index],
+                                kind == index ? accent : muted,
+                                kind == index ? tint : soft,
+                                () -> {
+                                    kind = target;
+                                    render(false);
+                                });
+                select.setSelected(index == kind);
+                select.setTextSize(14f);
+                pad(select, 9, 5);
+                select.setMinHeight(dp(36));
+                chips.addView(
+                        select,
+                        wh(Math.min(dp(103), (screenWidth - side() * 2 - dp(12)) / 3), dp(38)));
+                if (index < 2) gap(chips, 6);
+            }
+            page.addView(chips);
+        }
         if (tab == FEED && !full() && !shortScreen()) {
             LinearLayout manage = row();
             pad(manage, 14, 5);
             ripple(manage, tint, 16);
             manage.addView(icon("lock", accent, 17), wh(dp(23), dp(25)));
             gap(manage, 6);
-            manage.addView(title("Acesso limitado", 14, accent), flex(0, WRAP));
+            boolean needVideo =
+                    Build.VERSION.SDK_INT >= 33
+                            && granted(Manifest.permission.READ_MEDIA_IMAGES)
+                            && !granted(Manifest.permission.READ_MEDIA_VIDEO);
+            manage.addView(
+                    title(needVideo ? "Autorizar vídeos" : "Acesso limitado", 14, accent),
+                    flex(0, WRAP));
             manage.addView(label("Gerenciar", 13, accent));
             gap(manage, 4);
             manage.addView(icon("next", accent, 16), wh(dp(17), dp(30)));
-            click(manage, this::accessMenu);
+            click(manage, needVideo ? this::access : this::accessMenu);
             LinearLayout.LayoutParams p = wh(MATCH, WRAP);
             p.setMargins(side(), 0, side(), dp(4));
             page.addView(manage, p);
@@ -699,7 +739,7 @@ public final class MainActivity extends Ui {
         LinearLayout nav = row();
         nav.setBackgroundColor(surface);
         nav.setGravity(Gravity.CENTER);
-        String[] labels = {"Fotos", "Álbuns", "Favoritas"}, icons = {"photo", "album", "heart"};
+        String[] labels = {"Galeria", "Álbuns", "Favoritos"}, icons = {"photo", "album", "heart"};
         for (int i = 0; i < 3; i++) {
             int index = i, color = tab == i ? accent : muted;
             LinearLayout button = column();
@@ -726,7 +766,7 @@ public final class MainActivity extends Ui {
             empty(
                     "album",
                     "Crie seu primeiro álbum",
-                    "Selecione fotos e agrupe suas favoritas sem mover os arquivos.",
+                    "Selecione fotos e vídeos sem mover os arquivos.",
                     "Novo álbum",
                     () -> newAlbum(Collections.emptyList()));
             return;
@@ -739,48 +779,56 @@ public final class MainActivity extends Ui {
                         "Experimente outro nome, mês ou ano.",
                         "Limpar busca",
                         () -> field.setText(""));
-            else if (tab == STARS)
+            else if (tab == FEED && kind != 0) {
+                boolean video = kind == 2;
+                empty(
+                        video ? "play" : "photo",
+                        video ? "Nenhum vídeo" : "Nenhuma foto",
+                        "Escolha mais arquivos ou confira as permissões do Lume.",
+                        full() ? "Escolher arquivos" : "Gerenciar acesso",
+                        full() ? this::pick : this::accessMenu);
+            } else if (tab == STARS)
                 empty(
                         "heart",
-                        "Ainda sem favoritas",
-                        "Toque no coração ao abrir uma foto para encontrá-la aqui.",
-                        "Ver fotos",
+                        "Ainda sem favoritos",
+                        "Toque no coração ao abrir uma foto ou um vídeo para encontrá-lo aqui.",
+                        "Ver galeria",
                         () -> navigate(FEED, null));
             else if (custom())
                 empty(
                         "album",
                         "Álbum vazio",
-                        "Escolha as fotos para este álbum. Os arquivos continuam no local de"
-                            + " origem.",
-                        "Adicionar fotos",
+                        "Escolha fotos e vídeos para este álbum. Os arquivos continuam no local de"
+                                + " origem.",
+                        "Adicionar itens",
                         this::selectForAlbum);
             else if (tab == ALBUMS)
                 empty(
                         "album",
                         "Pasta vazia",
-                        "Não há fotos disponíveis nesta pasta.",
+                        "Não há itens disponíveis nesta pasta.",
                         "Ver álbuns",
                         () -> navigate(ALBUMS, null));
             else if (tab == ARCHIVE)
                 empty(
                         "archive",
                         "Arquivo vazio",
-                        "As fotos arquivadas ficam fora da grade principal.",
-                        "Ver fotos",
+                        "Os itens arquivados ficam fora da grade principal.",
+                        "Ver galeria",
                         () -> navigate(FEED, null));
             else if (tab == BIN)
                 empty(
                         "trash",
-                        "Nenhuma foto na lixeira",
-                        "Aqui aparecem as fotos da lixeira que o Android permite acessar.",
-                        "Ver fotos",
+                        "Nenhum item na lixeira",
+                        "Aqui aparecem os itens da lixeira que o Android permite acessar.",
+                        "Ver galeria",
                         () -> navigate(FEED, null));
             else
                 empty(
                         "photo",
-                        "Nenhuma foto ainda",
-                        "Tire uma foto ou escolha imagens para abrir na galeria.",
-                        "Escolher fotos",
+                        "Sua galeria está vazia",
+                        "Tire uma foto ou escolha arquivos para abrir na galeria.",
+                        "Escolher arquivos",
                         this::pick);
             return;
         }
@@ -986,11 +1034,25 @@ public final class MainActivity extends Ui {
             pic.setAlpha(.75f);
         }
         box.addView(pic);
+        if (p.video()) {
+            LinearLayout duration = row();
+            pad(duration, 5, 3);
+            duration.setBackground(bg(0xbd0e0d16, 12));
+            duration.addView(icon("play", WHITE, 12), wh(dp(13), dp(14)));
+            if (p.duration > 0) {
+                gap(duration, 2);
+                duration.addView(label(Photos.clock(p.duration), 10.8f, WHITE));
+            }
+            FrameLayout.LayoutParams where = pos(WRAP, WRAP, Gravity.BOTTOM | Gravity.END);
+            where.setMargins(0, 0, dp(4), dp(4));
+            box.addView(duration, where);
+        }
         if (favorites.contains(p.id)) {
             Glyph heart = icon("love", WHITE, 14);
             heart.setBackground(bg(0x69000000, 15));
-            FrameLayout.LayoutParams pos = pos(dp(24), dp(24), Gravity.BOTTOM | Gravity.START);
-            pos.setMargins(dp(5), 0, 0, dp(5));
+            FrameLayout.LayoutParams pos =
+                    pos(dp(24), dp(24), (p.video() ? Gravity.TOP : Gravity.BOTTOM) | Gravity.START);
+            pos.setMargins(dp(5), dp(5), 0, dp(5));
             box.addView(heart, pos);
         }
         if (inSelection()) {
@@ -1001,7 +1063,12 @@ public final class MainActivity extends Ui {
             box.addView(marker, pos);
         }
         box.setSelected(checked);
-        box.setContentDescription(p.name + ", " + p.day() + (checked ? ", selecionada" : ""));
+        box.setContentDescription(
+                (p.video() ? "Vídeo " + Photos.clock(p.duration) + ", " : "Foto, ")
+                        + p.name
+                        + ", "
+                        + p.day()
+                        + (checked ? ", selecionada" : ""));
         click(
                 box,
                 () -> {
@@ -1039,7 +1106,7 @@ public final class MainActivity extends Ui {
                 !albumList() && !visible.isEmpty()
                         ? opt(
                                 "select",
-                                "Selecionar fotos",
+                                "Selecionar itens",
                                 () -> {
                                     selecting = true;
                                     render(true);
@@ -1063,24 +1130,26 @@ public final class MainActivity extends Ui {
                 tab != BIN && Build.VERSION.SDK_INT >= 30
                         ? opt("trash", "Lixeira do Android", () -> navigate(BIN, null))
                         : null,
-                opt("photo", "Acesso às fotos", this::accessMenu),
+                opt("photo", "Acesso à galeria", this::accessMenu),
                 opt("theme", "Aparência", this::themeMenu),
                 opt(
                         "info",
                         "Como usar o Lume",
                         () ->
                                 note(
-                                        "Lume 1.0",
-                                        "Pressione uma foto para selecionar várias. Toque no"
-                                            + " círculo ao lado da data para marcar o dia"
-                                            + " inteiro.\n\n"
+                                        "Lume 1.1",
+                                        "Segure um item para selecionar vários. Toque no círculo ao"
+                                            + " lado da data para marcar o dia inteiro.\n\n"
                                             + "Ao abrir uma foto, deslize para navegar, use dois"
                                             + " dedos para ampliar e toque em Print para salvar o"
                                             + " enquadramento. No menu, escolha Imprimir para"
                                             + " enviar à impressora ou salvar como PDF.\n\n"
-                                            + "Álbuns, favoritas e arquivo são locais. Desinstalar"
+                                            + "Em vídeos, arraste a linha do tempo, pause e use"
+                                            + " Print para salvar um quadro. Em Editar, ajuste o"
+                                            + " trecho, a imagem e o áudio.\n\n"
+                                            + "Álbuns, favoritos e arquivo são locais. Desinstalar"
                                             + " o Lume apaga essas marcações. As cópias salvas"
-                                            + " ficam em Imagens/Lume.")));
+                                            + " ficam em Imagens/Lume ou Filmes/Lume.")));
     }
 
     private void themeMenu() {
@@ -1104,7 +1173,7 @@ public final class MainActivity extends Ui {
     private void arrange() {
         ArrayList<Option> options = new ArrayList<>();
         String[] sort = {"Mais recentes", "Mais antigas", "Nome do arquivo", "Maior tamanho"};
-        String[] sizes = {"Fotos grandes", "Grade padrão", "Grade compacta"};
+        String[] sizes = {"Miniaturas grandes", "Grade padrão", "Grade compacta"};
         for (int i = 0; i < sort.length; i++) {
             final int pick = i;
             options.add(
@@ -1129,7 +1198,7 @@ public final class MainActivity extends Ui {
                                 render(false);
                             }));
         }
-        menu("Organizar fotos", options.toArray(new Option[0]));
+        menu("Organizar galeria", options.toArray(new Option[0]));
     }
 
     private boolean inSelection() {
@@ -1158,6 +1227,7 @@ public final class MainActivity extends Ui {
         query = "";
         searching = false;
         clearSelection();
+        kind = 0;
         albumTarget = target;
         selecting = true;
         render(false);
@@ -1306,7 +1376,7 @@ public final class MainActivity extends Ui {
 
     private void removeAlbum() {
         dialog("Excluir álbum?")
-                .setMessage("As fotos vão continuar no aparelho.")
+                .setMessage("Os arquivos vão continuar no aparelho.")
                 .setPositiveButton(
                         "Excluir",
                         (d, b) -> {
@@ -1357,7 +1427,7 @@ public final class MainActivity extends Ui {
         saveSet("favorites", favorites);
         finishChange(false);
         if (items.size() > 1)
-            toast(remove ? "Removidas das favoritas." : "Adicionadas às favoritas.");
+            toast(remove ? "Removidos dos favoritos." : "Adicionados aos favoritos.");
     }
 
     private void archive(List<Photo> items) {
@@ -1384,7 +1454,18 @@ public final class MainActivity extends Ui {
         }
         menu(
                 count(items.size()),
-                opt("print", "Imprimir ou salvar em PDF", () -> print(items)),
+                opt(
+                        "print",
+                        items.stream().anyMatch(Photo::video)
+                                ? (viewer != null
+                                        ? "Imprimir quadro atual ou salvar em PDF"
+                                        : "Imprimir fotos e quadros iniciais")
+                                : "Imprimir ou salvar em PDF",
+                        () -> {
+                            if (viewer != null && items.size() == 1 && items.get(0).video())
+                                viewer.printFrame();
+                            else print(items);
+                        }),
                 opt("album", "Adicionar ao álbum", () -> albumMenu(items)),
                 custom()
                         ? opt(
@@ -1400,9 +1481,7 @@ public final class MainActivity extends Ui {
                 viewer != null && viewer.hasOthers()
                         ? opt("play", "Apresentação de slides", viewer::slides)
                         : null,
-                items.size() == 1
-                        ? opt("info", "Detalhes da foto", () -> info(items.get(0)))
-                        : null,
+                items.size() == 1 ? opt("info", "Detalhes", () -> info(items.get(0))) : null,
                 opt(
                         tab == ARCHIVE ? "undo" : "archive",
                         tab == ARCHIVE ? "Desarquivar" : "Arquivar",
@@ -1418,8 +1497,8 @@ public final class MainActivity extends Ui {
     private void release(List<Photo> items) {
         dialog("Remover acesso?")
                 .setMessage(
-                        "Isso retira as fotos selecionadas do Lume e mantém os arquivos no"
-                            + " aparelho.")
+                        "Isso retira os itens selecionados do Lume e mantém os arquivos no"
+                                + " aparelho.")
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton(
                         "Remover",
@@ -1446,7 +1525,7 @@ public final class MainActivity extends Ui {
     private void trash(List<Photo> items, boolean toTrash) {
         if (Build.VERSION.SDK_INT < 30) return;
         if (items.size() > 2000) {
-            toast("Selecione até 2.000 fotos por vez.");
+            toast("Selecione até 2.000 itens por vez.");
             return;
         }
         try {
@@ -1467,7 +1546,7 @@ public final class MainActivity extends Ui {
         String shape = p.width > 0 ? p.width + " × " + p.height + " px\n" : "";
         String size = p.bytes > 0 ? Formatter.formatFileSize(this, p.bytes) + "  ·  " : "";
         note(
-                "Detalhes da foto",
+                p.video() ? "Detalhes do vídeo" : "Detalhes da foto",
                 p.name
                         + "\n\n"
                         + date
@@ -1476,27 +1555,35 @@ public final class MainActivity extends Ui {
                         + "\n\n"
                         + shape
                         + size
-                        + p.mime.replace("image/", "").toUpperCase(Photos.BR));
+                        + p.mime.replace("image/", "").replace("video/", "").toUpperCase(Photos.BR)
+                        + (p.video() && p.duration > 0 ? "  ·  " + Photos.clock(p.duration) : ""));
     }
 
     void share(List<Photo> items) {
         if (items.isEmpty()) return;
         Intent i = new Intent(items.size() == 1 ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE);
-        i.setType("image/*");
+        i.setType(
+                items.stream().allMatch(Photo::video)
+                        ? "video/*"
+                        : items.stream().anyMatch(Photo::video) ? "*/*" : "image/*");
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        ClipData clip = ClipData.newUri(getContentResolver(), "Fotos", items.get(0).uri);
+        ClipData clip = ClipData.newUri(getContentResolver(), "Lume", items.get(0).uri);
         for (int x = 1; x < items.size(); x++) clip.addItem(new ClipData.Item(items.get(x).uri));
         i.setClipData(clip);
         if (items.size() == 1) i.putExtra(Intent.EXTRA_STREAM, items.get(0).uri);
         else i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris(items));
         try {
-            startActivity(Intent.createChooser(i, "Compartilhar fotos"));
+            startActivity(Intent.createChooser(i, "Compartilhar arquivos"));
         } catch (Exception ex) {
-            toast("Não foi possível compartilhar. Tente selecionar menos fotos.");
+            toast("Não foi possível compartilhar. Tente selecionar menos itens.");
         }
     }
 
     void print(List<Photo> items) {
+        print(items, null);
+    }
+
+    void print(List<Photo> items, Bitmap frame) {
         if (items.isEmpty()) return;
         PrintManager pm = getSystemService(PrintManager.class);
         if (pm == null) {
@@ -1505,11 +1592,12 @@ public final class MainActivity extends Ui {
         }
         Photo p = items.get(0);
         PrintAttributes.MediaSize page = PrintAttributes.MediaSize.ISO_A4;
-        if (p.width > p.height) page = page.asLandscape();
+        if (frame != null ? frame.getWidth() > frame.getHeight() : p.width > p.height)
+            page = page.asLandscape();
         try {
             pm.print(
                     "Lume • " + count(items.size()),
-                    new PhotoPrint(this, uris(items)),
+                    new PhotoPrint(this, items, frame),
                     new PrintAttributes.Builder()
                             .setMediaSize(page)
                             .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
@@ -1548,6 +1636,12 @@ public final class MainActivity extends Ui {
     void closeEditor() {
         if (editor != null) root.removeView(editor);
         editor = null;
+    }
+
+    void movieSaved() {
+        if (isDestroyed()) return;
+        toast("Vídeo salvo em Filmes/Lume.");
+        load();
     }
 
     void saved(boolean edit, Uri uri) {

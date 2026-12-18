@@ -16,6 +16,8 @@ final class Viewer extends LinearLayout {
     private final MainActivity a;
     private final List<Photo> items;
     private final PanZoom image;
+    private final FrameLayout stage;
+    private MoviePane movie;
     private final LinearLayout top, bottom;
     private final TextView message;
     private final ProgressBar busy;
@@ -33,7 +35,7 @@ final class Viewer extends LinearLayout {
         setBackgroundColor(BLACK);
         top = a.row();
         addView(top, a.wh(MATCH, WRAP));
-        FrameLayout stage = new FrameLayout(a);
+        stage = new FrameLayout(a);
         addView(stage, a.flex(MATCH, 0));
         image = new PanZoom();
         stage.addView(image);
@@ -70,6 +72,10 @@ final class Viewer extends LinearLayout {
         top.setVisibility(full ? GONE : VISIBLE);
         bottom.setVisibility(full ? GONE : VISIBLE);
         if (full) return;
+        if (movie != null && movie.editing()) {
+            movie.editorControls(top, bottom);
+            return;
+        }
         a.pad(top, 6, a.shortScreen() ? 1 : 6);
         top.addView(a.button("back", "Voltar", WHITE, a::closeViewer));
         LinearLayout caption = a.column();
@@ -88,9 +94,17 @@ final class Viewer extends LinearLayout {
                         DIM));
         top.addView(caption, a.flex(0, WRAP));
         if (!a.inBin())
-            top.addView(
-                    a.button("print", "Imprimir ou salvar em PDF", WHITE, () -> a.print(one())));
-        top.addView(a.button("more", "Mais opções", WHITE, () -> a.itemMenu(one())));
+            top.addView(a.button("print", "Imprimir ou salvar em PDF", WHITE, this::printFrame));
+        top.addView(
+                a.button(
+                        "more",
+                        "Mais opções",
+                        WHITE,
+                        () -> {
+                            pause();
+                            a.itemMenu(one());
+                        }));
+        if (movie != null) movie.transport(bottom);
         if (hasOthers() && !a.shortScreen()) {
             LinearLayout strip = a.row();
             strip.setGravity(Gravity.CENTER);
@@ -111,7 +125,12 @@ final class Viewer extends LinearLayout {
                 v.setAlpha(here ? 1f : .67f);
                 a.photos.thumbnail(v, items.get(i), a.dp(52));
                 box.addView(v);
-                box.setContentDescription("Foto " + (i + 1));
+                if (items.get(i).video()) {
+                    Glyph type = a.icon("play", WHITE, 12);
+                    type.setBackground(a.bg(0x99000000, 8));
+                    box.addView(type, a.pos(a.dp(16), a.dp(16), Gravity.END | Gravity.BOTTOM));
+                }
+                box.setContentDescription((items.get(i).video() ? "Vídeo " : "Foto ") + (i + 1));
                 box.setSelected(here);
                 a.click(box, () -> go(target));
                 strip.addView(box, a.wh(a.dp(here ? 49 : 40), a.dp(here ? 52 : 43)));
@@ -133,7 +152,8 @@ final class Viewer extends LinearLayout {
                     "Editar",
                     WHITE,
                     () -> {
-                        if (available()) a.edit(current(), image.bitmap);
+                        if (movie != null) movie.edit();
+                        else if (available()) a.edit(current(), image.bitmap);
                     });
             a.addAction(
                     actions,
@@ -147,6 +167,7 @@ final class Viewer extends LinearLayout {
                     "Print",
                     ICE,
                     () -> {
+                        if (movie != null) movie.pause();
                         if (available()) a.writing(this::capture);
                     });
             a.addAction(actions, "info", "Detalhes", WHITE, () -> a.info(current()));
@@ -155,6 +176,7 @@ final class Viewer extends LinearLayout {
     }
 
     private boolean available() {
+        if (movie != null) return movie.ready();
         if (image.bitmap != null) return true;
         a.toast("Aguarde a foto carregar.");
         return false;
@@ -167,6 +189,19 @@ final class Viewer extends LinearLayout {
         busy.setVisibility(VISIBLE);
         message.setVisibility(GONE);
         Photo requested = current();
+        if (movie != null) {
+            movie.dispose();
+            stage.removeView(movie);
+            movie = null;
+        }
+        image.setVisibility(requested.video() ? GONE : VISIBLE);
+        if (requested.video()) {
+            busy.setVisibility(GONE);
+            movie = new MoviePane(a, this, requested);
+            stage.addView(movie, a.pos(MATCH, MATCH, Gravity.CENTER));
+            if (playing) movie.play();
+            return;
+        }
         int limit = Runtime.getRuntime().maxMemory() >= 240L * 1024 * 1024 ? 3200 : 2200;
         a.large.execute(
                 () -> {
@@ -198,8 +233,22 @@ final class Viewer extends LinearLayout {
         if (page < 0 || page >= items.size() || page == index) return;
         timer.removeCallbacks(advance);
         index = page;
-        controls();
         load();
+        controls();
+    }
+
+    void movieTap() {
+        if (playing) pause();
+        else immersive(!full);
+    }
+
+    void movieSwipe(int direction) {
+        if (playing) pause();
+        go(index + direction);
+    }
+
+    void movieEnded() {
+        if (playing) timer.post(advance);
     }
 
     private final Runnable advance = this::advanceSlide;
@@ -215,10 +264,12 @@ final class Viewer extends LinearLayout {
         immersive(true);
         image.reset();
         a.toast("Toque para encerrar a apresentação.");
-        if (busy.getVisibility() != VISIBLE) timer.postDelayed(advance, 4000);
+        if (movie != null) movie.play();
+        else if (busy.getVisibility() != VISIBLE) timer.postDelayed(advance, 4000);
     }
 
     void pause() {
+        if (movie != null) movie.pause();
         if (playing) {
             playing = false;
             timer.removeCallbacks(advance);
@@ -243,6 +294,10 @@ final class Viewer extends LinearLayout {
     }
 
     boolean back() {
+        if (movie != null && movie.editing()) {
+            movie.leaveEdit();
+            return true;
+        }
         if (playing) {
             pause();
             return true;
@@ -260,6 +315,7 @@ final class Viewer extends LinearLayout {
 
     void dispose() {
         disposed = true;
+        if (movie != null) movie.dispose();
         sequence++;
         timer.removeCallbacksAndMessages(null);
         if (full) immersive(false);
@@ -267,11 +323,22 @@ final class Viewer extends LinearLayout {
         setKeepScreenOn(false);
     }
 
+    void printFrame() {
+        if (movie == null) {
+            a.print(one());
+            return;
+        }
+        if (!available()) return;
+        Bitmap frame = movie.frame();
+        if (frame != null) a.print(one(), frame);
+    }
+
     private void capture() {
-        if (saving || image.bitmap == null) return;
+        if (saving || disposed || !available()) return;
         final Bitmap screenshot;
         try {
-            screenshot = image.visibleFrame();
+            screenshot = movie == null ? image.visibleFrame() : movie.frame();
+            if (screenshot == null) return;
         } catch (OutOfMemoryError | Exception ex) {
             a.toast("Memória insuficiente para o print.");
             return;

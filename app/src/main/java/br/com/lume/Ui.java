@@ -314,6 +314,6 @@ abstract class Ui extends Activity {
     }
 
     static String count(int n) {
-        return n == 1 ? "1 foto" : n + " fotos";
+        return n == 1 ? "1 item" : n + " itens";
     }
 }

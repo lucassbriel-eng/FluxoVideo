@@ -6,7 +6,15 @@ import android.view.View;
 
 /** Small stroke icons in a shared 24-unit coordinate space. */
 final class Glyph extends View {
-    private final String name;
+    private String name;
+
+    void symbol(String value) {
+        if (!name.equals(value)) {
+            name = value;
+            invalidate();
+        }
+    }
+
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int ink;
     private final float size;
@@ -176,6 +184,25 @@ final class Glyph extends View {
                 line(12, 11, 12, 16);
                 fill();
                 dot(12, 7.5f, 1.2f);
+                break;
+            case "sound":
+            case "mute":
+                line(2, 9, 6, 9, 11, 4, 11, 20, 6, 15, 2, 15, 2, 9);
+                if (name.equals("sound")) {
+                    c.drawArc(7, 6, 17, 18, -53, 106, false, p);
+                    c.drawArc(4, 2, 21, 22, -52, 104, false, p);
+                } else {
+                    line(15, 9, 21, 15);
+                    line(15, 15, 21, 9);
+                }
+                break;
+            case "start":
+                line(5, 4, 5, 20);
+                line(19, 5, 10, 12, 19, 19);
+                break;
+            case "end":
+                line(19, 4, 19, 20);
+                line(5, 5, 14, 12, 5, 19);
                 break;
             case "play":
                 line(6, 3, 21, 12, 6, 21, 6, 3);

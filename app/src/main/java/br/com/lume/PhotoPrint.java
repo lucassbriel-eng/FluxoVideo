@@ -3,26 +3,29 @@ package br.com.lume;
 import android.content.Context;
 import android.graphics.*;
 import android.graphics.pdf.PdfDocument;
-import android.net.Uri;
 import android.os.*;
 import android.print.*;
 import android.print.pdf.PrintedPdfDocument;
+
+import br.com.lume.Photos.Photo;
 
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** One photograph per page. Fit the printable rectangle without cropping. */
+/** One photo or video frame per page. Fit the printable rectangle without cropping. */
 final class PhotoPrint extends PrintDocumentAdapter {
     private final Context context;
-    private final ArrayList<Uri> sources;
+    private final List<Photo> sources;
+    private final Bitmap current;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private PrintAttributes paper;
 
-    PhotoPrint(Context context, ArrayList<Uri> sources) {
+    PhotoPrint(Context context, List<Photo> sources, Bitmap current) {
+        this.current = current;
         this.context = context.getApplicationContext();
-        this.sources = sources;
+        this.sources = new ArrayList<>(sources);
     }
 
     @Override
@@ -74,8 +77,18 @@ final class PhotoPrint extends PrintDocumentAdapter {
                                 if (i >= range.getStart() && i <= range.getEnd()) include = true;
                             if (!include) continue;
                             Bitmap bmp =
-                                    Photos.decode(
-                                            context.getContentResolver(), sources.get(i), 2800);
+                                    current != null
+                                            ? current
+                                            : sources.get(i).video()
+                                                    ? Photos.videoFrame(
+                                                            context.getContentResolver(),
+                                                            sources.get(i).uri,
+                                                            0,
+                                                            2800)
+                                                    : Photos.decode(
+                                                            context.getContentResolver(),
+                                                            sources.get(i).uri,
+                                                            2800);
                             PdfDocument.Page page = pdf.startPage(i);
                             try {
                                 Rect rect = page.getInfo().getContentRect();
@@ -88,7 +101,7 @@ final class PhotoPrint extends PrintDocumentAdapter {
                                 page.getCanvas().drawBitmap(bmp, m, paint);
                             } finally {
                                 pdf.finishPage(page);
-                                bmp.recycle();
+                                if (bmp != current) bmp.recycle();
                             }
                             sent.add(new PageRange(i, i));
                         }
@@ -101,8 +114,8 @@ final class PhotoPrint extends PrintDocumentAdapter {
                         main.post(
                                 () ->
                                         callback.onWriteFailed(
-                                                "Não foi possível imprimir. Tente menos fotos de"
-                                                    + " cada vez."));
+                                                "Não foi possível imprimir. Tente menos itens de"
+                                                        + " cada vez."));
                         return;
                     } finally {
                         pdf.close();
