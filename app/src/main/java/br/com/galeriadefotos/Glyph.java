@@ -1,4 +1,4 @@
-package br.com.lume;
+package br.com.galeriadefotos;
 
 import android.content.Context;
 import android.graphics.*;
@@ -85,7 +85,12 @@ final class Glyph extends View {
                 h.close();
                 c.drawPath(h, p);
                 break;
+            case "zoom":
             case "search":
+                if ("zoom".equals(name)) {
+                    line(7, 10.3f, 13.6f, 10.3f);
+                    line(10.3f, 7, 10.3f, 13.6f);
+                }
                 dot(10.3f, 10.3f, 7.2f);
                 line(16, 16, 21, 21);
                 break;

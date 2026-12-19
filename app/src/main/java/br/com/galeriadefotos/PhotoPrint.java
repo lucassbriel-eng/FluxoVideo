@@ -1,4 +1,4 @@
-package br.com.lume;
+package br.com.galeriadefotos;
 
 import android.content.Context;
 import android.graphics.*;
@@ -7,7 +7,7 @@ import android.os.*;
 import android.print.*;
 import android.print.pdf.PrintedPdfDocument;
 
-import br.com.lume.Photos.Photo;
+import br.com.galeriadefotos.Photos.Photo;
 
 import java.io.*;
 import java.util.*;
@@ -41,7 +41,7 @@ final class PhotoPrint extends PrintDocumentAdapter {
         }
         paper = next;
         PrintDocumentInfo doc =
-                new PrintDocumentInfo.Builder("Fotos Lume.pdf")
+                new PrintDocumentInfo.Builder("Galeria de Fotos.pdf")
                         .setContentType(PrintDocumentInfo.CONTENT_TYPE_PHOTO)
                         .setPageCount(sources.size())
                         .build();

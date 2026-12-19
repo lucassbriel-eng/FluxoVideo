@@ -1,6 +1,6 @@
-package br.com.lume;
+package br.com.galeriadefotos;
 
-import static br.com.lume.Ui.*;
+import static br.com.galeriadefotos.Ui.*;
 
 import android.view.*;
 import android.widget.*;
@@ -33,7 +33,7 @@ final class MovieExport {
         this.editor = editor;
         pane = editor.pane;
         a = editor.a;
-        file = new File(a.getCacheDir(), "lume-" + UUID.randomUUID() + ".mp4");
+        file = new File(a.getCacheDir(), "galeria-" + UUID.randomUUID() + ".mp4");
     }
 
     void controls(LinearLayout top, LinearLayout bottom) {
@@ -48,7 +48,7 @@ final class MovieExport {
         bar.setIndeterminate(true);
         bottom.addView(bar, a.wh(MATCH, WRAP));
         bottom.addView(
-                a.label("Mantenha o Lume aberto até concluir.", 13, DIM), a.wh(MATCH, a.dp(44)));
+                a.label("Mantenha a galeria aberta até concluir.", 13, DIM), a.wh(MATCH, a.dp(44)));
     }
 
     void begin() {
@@ -89,7 +89,7 @@ final class MovieExport {
                                                         } catch (Exception e) {
                                                             error =
                                                                     "Falha ao salvar. Verifique o"
-                                                                        + " espaço disponível.";
+                                                                            + " espaço disponível.";
                                                         } finally {
                                                             file.delete();
                                                         }
@@ -134,7 +134,7 @@ final class MovieExport {
     }
 
     private void fail(Exception ex) {
-        android.util.Log.w("Lume", "Falha ao exportar MP4", ex);
+        android.util.Log.w("Galeria", "Falha ao exportar MP4", ex);
         dispose();
         editor.finished(
                 false, "Erro ao exportar. Confira o espaço disponível e o formato do vídeo.");

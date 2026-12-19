@@ -1,6 +1,6 @@
-package br.com.lume;
+package br.com.galeriadefotos;
 
-import static br.com.lume.Ui.*;
+import static br.com.galeriadefotos.Ui.*;
 
 import android.graphics.*;
 import android.view.*;

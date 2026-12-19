@@ -1,6 +1,6 @@
-package br.com.lume;
+package br.com.galeriadefotos;
 
-import static br.com.lume.Ui.*;
+import static br.com.galeriadefotos.Ui.*;
 
 import android.graphics.*;
 import android.net.Uri;
@@ -8,7 +8,7 @@ import android.os.*;
 import android.view.*;
 import android.widget.*;
 
-import br.com.lume.Photos.Photo;
+import br.com.galeriadefotos.Photos.Photo;
 
 import java.util.*;
 
@@ -93,6 +93,7 @@ final class Viewer extends LinearLayout {
                         12,
                         DIM));
         top.addView(caption, a.flex(0, WRAP));
+        if (movie != null) top.addView(movie.zoomButton());
         if (!a.inBin())
             top.addView(a.button("print", "Imprimir ou salvar em PDF", WHITE, this::printFrame));
         top.addView(
@@ -272,6 +273,7 @@ final class Viewer extends LinearLayout {
         setKeepScreenOn(true);
         immersive(true);
         image.reset();
+        if (movie != null) movie.resetZoom();
         a.toast("Toque para encerrar a apresentação.");
         if (movie != null) movie.play();
         else if (busy.getVisibility() != VISIBLE) timer.postDelayed(advance, 4000);
@@ -315,6 +317,7 @@ final class Viewer extends LinearLayout {
             immersive(false);
             return true;
         }
+        if (movie != null && movie.resetZoom()) return true;
         if (image.zoom > 1.01f) {
             image.reset();
             return true;

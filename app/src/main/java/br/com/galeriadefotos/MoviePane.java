@@ -1,6 +1,6 @@
-package br.com.lume;
+package br.com.galeriadefotos;
 
-import static br.com.lume.Ui.*;
+import static br.com.galeriadefotos.Ui.*;
 
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
@@ -63,42 +63,214 @@ final class MoviePane extends FrameLayout {
                     if (editor == null) owner.movieTap();
                     else togglePlayback();
                 });
+        taps = new GestureDetector(a, new Taps());
+        taps.setIsLongpressEnabled(false);
+        pinch = new ScaleGestureDetector(a, new Pinch());
+        pinch.setQuickScaleEnabled(false);
         startPlayer(0, Collections.emptyList());
     }
 
-    private float downX, downY;
+    private final VideoViewport viewport = new VideoViewport();
+    private final GestureDetector taps;
+    private final ScaleGestureDetector pinch;
+    private float downX, downY, lastX, lastY;
+    private boolean navigationBlocked;
+    private Glyph zoomIcon;
+    private TextView zoomValue;
 
-    @Override
-    public boolean onTouchEvent(MotionEvent e) {
-        switch (e.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                downX = e.getX();
-                downY = e.getY();
-                return true;
-            case MotionEvent.ACTION_UP:
-                float dx = e.getX() - downX, dy = e.getY() - downY;
-                if (editor == null && Math.abs(dx) > a.dp(54) && Math.abs(dx) > Math.abs(dy) * 1.3f)
-                    owner.movieSwipe(dx < 0 ? 1 : -1);
-                else if (Math.abs(dx) + Math.abs(dy) < a.dp(20)) performClick();
-                return true;
-            default:
-                return true;
+    private final class Taps extends GestureDetector.SimpleOnGestureListener {
+        @Override
+        public boolean onDown(MotionEvent event) {
+            return true;
+        }
+
+        @Override
+        public boolean onSingleTapConfirmed(MotionEvent e) {
+            if (disposed || editor != null) return false;
+            if (center.getVisibility() == VISIBLE
+                    && e.getX() >= center.getLeft()
+                    && e.getX() < center.getRight()
+                    && e.getY() >= center.getTop()
+                    && e.getY() < center.getBottom()) {
+                return center.performClick();
+            }
+            return performClick();
+        }
+
+        @Override
+        public boolean onDoubleTap(MotionEvent e) {
+            if (disposed || editor != null || !rendered || failed) return false;
+            navigationBlocked = true;
+            viewport.scaleTo(viewport.zoomed() ? 1f : 2.5f, e.getX(), e.getY());
+            applyZoom();
+            return true;
+        }
+    }
+
+    private final class Pinch extends ScaleGestureDetector.SimpleOnScaleGestureListener {
+        private float focusX, focusY;
+
+        @Override
+        public boolean onScaleBegin(ScaleGestureDetector d) {
+            focusX = d.getFocusX();
+            focusY = d.getFocusY();
+            return rendered && !failed && editor == null;
+        }
+
+        @Override
+        public void onScaleEnd(ScaleGestureDetector d) {
+            if (viewport.zoom < 1.05f) resetZoom();
+        }
+
+        @Override
+        public boolean onScale(ScaleGestureDetector d) {
+            viewport.transform(
+                    viewport.zoom * d.getScaleFactor(),
+                    focusX,
+                    focusY,
+                    d.getFocusX(),
+                    d.getFocusY());
+            focusX = d.getFocusX();
+            focusY = d.getFocusY();
+            applyZoom();
+            return true;
         }
     }
 
     @Override
-    public boolean performClick() {
-        super.performClick();
+    public boolean onInterceptTouchEvent(MotionEvent e) {
+        // Taps on the central play icon can also begin a pinch or double-tap.
+        return editor == null;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        if (disposed) return false;
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            downX = lastX = e.getX();
+            downY = lastY = e.getY();
+            navigationBlocked = viewport.zoomed();
+        } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
+            navigationBlocked = true;
+        }
+        if (editor != null) {
+            if (action == MotionEvent.ACTION_UP
+                    && !navigationBlocked
+                    && Math.abs(e.getX() - downX) + Math.abs(e.getY() - downY) < a.dp(20)) {
+                performClick();
+            }
+            return true;
+        }
+        pinch.onTouchEvent(e);
+        taps.onTouchEvent(e);
+        if (action == MotionEvent.ACTION_POINTER_UP && e.getPointerCount() == 2) {
+            int remaining = 1 - e.getActionIndex();
+            lastX = e.getX(remaining);
+            lastY = e.getY(remaining);
+        } else if (action == MotionEvent.ACTION_MOVE
+                && e.getPointerCount() == 1
+                && viewport.zoomed()) {
+            viewport.pan(e.getX() - lastX, e.getY() - lastY);
+            lastX = e.getX();
+            lastY = e.getY();
+            texture.setTranslationX(viewport.dx);
+            texture.setTranslationY(viewport.dy);
+        } else if (action == MotionEvent.ACTION_UP && !navigationBlocked && !viewport.zoomed()) {
+            float dx = e.getX() - downX, dy = e.getY() - downY;
+            if (Math.abs(dx) > a.dp(54) && Math.abs(dx) > Math.abs(dy) * 1.3f) {
+                owner.movieSwipe(dx < 0 ? 1 : -1);
+            }
+        }
         return true;
+    }
+
+    @Override
+    public boolean performClick() {
+        return !disposed && super.performClick();
     }
 
     private void fit() {
         if (videoW <= 0 || videoH <= 0 || getWidth() == 0 || getHeight() == 0) return;
-        float scale = Math.min((float) getWidth() / videoW, (float) getHeight() / videoH);
-        int w = Math.max(1, Math.round(videoW * scale)),
-                h = Math.max(1, Math.round(videoH * scale));
+        viewport.resize(getWidth(), getHeight(), videoW, videoH);
+        int w = viewport.baseWidth, h = viewport.baseHeight;
         if (texture.getLayoutParams().width != w || texture.getLayoutParams().height != h)
             texture.setLayoutParams(a.pos(w, h, Gravity.CENTER));
+        applyZoom();
+    }
+
+    boolean resetZoom() {
+        if (!viewport.zoomed()) return false;
+        viewport.reset();
+        applyZoom();
+        return true;
+    }
+
+    private void applyZoom() {
+        texture.setScaleX(viewport.zoom);
+        texture.setScaleY(viewport.zoom);
+        texture.setTranslationX(viewport.dx);
+        texture.setTranslationY(viewport.dy);
+        updateCenter();
+        updateZoomButton();
+    }
+
+    private void updateCenter() {
+        boolean paused = player != null && !player.getPlayWhenReady();
+        center.setVisibility(
+                !failed && rendered && paused && editor == null && !dragging && !viewport.zoomed()
+                        ? VISIBLE
+                        : GONE);
+    }
+
+    View zoomButton() {
+        FrameLayout slot = new FrameLayout(a);
+        zoomIcon = a.button("zoom", "Zoom do vídeo", WHITE, this::zoomMenu);
+        slot.addView(zoomIcon, a.pos(a.dp(46), a.dp(46), Gravity.CENTER));
+        zoomValue = a.label("", 14, ICE);
+        zoomValue.setHorizontallyScrolling(false);
+        zoomValue.setAutoSizeTextTypeUniformWithConfiguration(
+                11, 15, 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
+        a.ripple(zoomValue, STAGE, 23);
+        a.click(zoomValue, this::zoomMenu);
+        slot.addView(zoomValue, a.pos(a.dp(48), a.dp(42), Gravity.CENTER));
+        slot.setLayoutParams(a.wh(a.dp(48), a.dp(46)));
+        updateZoomButton();
+        return slot;
+    }
+
+    private void updateZoomButton() {
+        if (zoomIcon == null) return;
+        boolean active = viewport.zoomed();
+        zoomIcon.setVisibility(active ? GONE : VISIBLE);
+        zoomValue.setVisibility(active ? VISIBLE : GONE);
+        if (active) {
+            float rounded = Math.max(1.1f, Math.round(viewport.zoom * 10f) / 10f);
+            String label = factorText(rounded);
+            if (!label.contentEquals(zoomValue.getText())) {
+                zoomValue.setText(label);
+                zoomValue.setContentDescription("Zoom do vídeo, " + label);
+            }
+        }
+    }
+
+    private void zoomMenu() {
+        if (!ready()) return;
+        float[] levels = {1f, 1.5f, 2f, 3f, 5f, VideoViewport.MAX_ZOOM};
+        Option[] choices = new Option[levels.length];
+        int i = 0;
+        for (float level : levels) {
+            choices[i++] =
+                    a.opt(
+                            Math.abs(level - viewport.zoom) < .01f ? "checked" : "circle",
+                            level == 1f ? "1×  ·  Tamanho original" : factorText(level),
+                            () -> {
+                                if (disposed || editor != null) return;
+                                viewport.scaleTo(level, getWidth() * .5f, getHeight() * .5f);
+                                applyZoom();
+                            });
+        }
+        a.menu("Zoom do vídeo", choices);
     }
 
     @Override
@@ -206,7 +378,18 @@ final class MoviePane extends FrameLayout {
             Bitmap b =
                     texture.getBitmap(
                             Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)));
-            if (b != null) return b;
+            if (b != null) {
+                if (!viewport.zoomed()) return b;
+                // getBitmap reads the entire TextureView, before the View's scale and translation.
+                int[] rect = viewport.crop(b.getWidth(), b.getHeight());
+                Bitmap visible = null;
+                try {
+                    visible = Bitmap.createBitmap(b, rect[0], rect[1], rect[2], rect[3]);
+                    return visible;
+                } finally {
+                    if (visible != b) b.recycle();
+                }
+            }
         } catch (OutOfMemoryError | RuntimeException ignored) {
         }
         a.toast("Não foi possível capturar o quadro.");
@@ -270,8 +453,7 @@ final class MoviePane extends FrameLayout {
             return;
         }
         setKeepScreenOn(running);
-        center.setVisibility(
-                !failed && rendered && !running && editor == null && !dragging ? VISIBLE : GONE);
+        updateCenter();
         if (toggle != null) {
             toggle.symbol(running ? "pause" : "play");
             String label = running ? "Pausar" : "Reproduzir";
@@ -301,7 +483,7 @@ final class MoviePane extends FrameLayout {
         row.addView(time, a.flex(0, WRAP));
         row.addView(a.button("start", "Quadro anterior", WHITE, () -> step(-1)));
         row.addView(a.button("end", "Próximo quadro", WHITE, () -> step(1)));
-        TextView rate = a.pill(speedText(speed), ICE, STAGE, this::speeds);
+        TextView rate = a.pill(factorText(speed), ICE, STAGE, this::speeds);
         a.pad(rate, 9, 3);
         row.addView(rate);
         row.addView(
@@ -350,10 +532,11 @@ final class MoviePane extends FrameLayout {
         update();
     }
 
-    private String speedText(float value) {
-        return value == 1
-                ? "1×"
-                : value == 2 ? "2×" : Float.toString(value).replace('.', ',') + "×";
+    private String factorText(float value) {
+        return (value == (int) value
+                        ? Integer.toString((int) value)
+                        : Float.toString(value).replace('.', ','))
+                + "×";
     }
 
     private void speeds() {
@@ -364,7 +547,7 @@ final class MoviePane extends FrameLayout {
             choices[i++] =
                     a.opt(
                             rate == speed ? "checked" : "circle",
-                            speedText(rate),
+                            factorText(rate),
                             () -> {
                                 speed = rate;
                                 if (player != null) player.setPlaybackSpeed(rate);
@@ -385,6 +568,7 @@ final class MoviePane extends FrameLayout {
             return;
         }
         pause();
+        resetZoom();
         player.setPlaybackSpeed(1);
         editor = new MovieEditor(this, duration);
         volume();

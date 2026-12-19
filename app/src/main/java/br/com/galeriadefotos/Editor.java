@@ -1,6 +1,6 @@
-package br.com.lume;
+package br.com.galeriadefotos;
 
-import static br.com.lume.Ui.*;
+import static br.com.galeriadefotos.Ui.*;
 
 import android.content.res.ColorStateList;
 import android.graphics.*;
@@ -364,7 +364,7 @@ final class Editor extends LinearLayout {
                     Bitmap ready = null;
                     try {
                         ready = snapshot.export(src);
-                        output = a.photos.save(ready, "Lume", src.hasAlpha());
+                        output = a.photos.save(ready, "Foto", src.hasAlpha());
                     } catch (OutOfMemoryError | Exception ignored) {
                     } finally {
                         if (ready != null) ready.recycle();

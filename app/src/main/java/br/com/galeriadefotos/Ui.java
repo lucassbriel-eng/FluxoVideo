@@ -1,4 +1,4 @@
-package br.com.lume;
+package br.com.galeriadefotos;
 
 import android.app.*;
 import android.content.*;

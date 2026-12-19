@@ -1,4 +1,4 @@
-package br.com.lume;
+package br.com.galeriadefotos;
 
 import android.app.AlertDialog;
 import android.app.PendingIntent;
@@ -8,7 +8,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
 
-import br.com.lume.Photos.Photo;
+import br.com.galeriadefotos.Photos.Photo;
 
 import java.util.*;
 
@@ -44,8 +44,8 @@ final class MediaDeletion {
         if (unique.isEmpty()) {
             a.note(
                     "Arquivo somente para leitura",
-                    "O seletor deu ao Lume apenas acesso de leitura. Abra o arquivo pela galeria do"
-                        + " aparelho para excluí-lo.");
+                    "O seletor permitiu apenas a leitura. Abra o arquivo pela galeria do"
+                            + " aparelho para excluí-lo.");
             return;
         }
         List<Photo> snapshot = new ArrayList<>(unique.values());
@@ -61,8 +61,8 @@ final class MediaDeletion {
         if (emptyBin)
             message +=
                     "\n\n"
-                        + "Isso inclui todas as fotos e vídeos desta lixeira que o Lume pode"
-                        + " acessar.";
+                            + "Isso inclui todas as fotos e vídeos desta lixeira que o app pode"
+                            + " acessar.";
         if (readOnly > 0)
             message +=
                     "\n\n"
@@ -174,7 +174,7 @@ final class MediaDeletion {
                                     () ->
                                             finish(
                                                     "Não foi possível verificar o resultado."
-                                                        + " Confira a galeria."));
+                                                            + " Confira a galeria."));
                         }
                     });
         } else legacy(true);

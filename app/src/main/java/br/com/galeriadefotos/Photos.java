@@ -1,4 +1,4 @@
-package br.com.lume;
+package br.com.galeriadefotos;
 
 import android.content.*;
 import android.content.res.AssetFileDescriptor;
@@ -529,14 +529,14 @@ final class Photos {
         v.put(Media.MIME_TYPE, png ? "image/png" : "image/jpeg");
         v.put(Media.DATE_TAKEN, System.currentTimeMillis());
         if (Build.VERSION.SDK_INT >= 29) {
-            v.put(Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Lume");
+            v.put(Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Galeria de Fotos");
             v.put(Media.IS_PENDING, 1);
         } else {
             File dir =
                     new File(
                             Environment.getExternalStoragePublicDirectory(
                                     Environment.DIRECTORY_PICTURES),
-                            "Lume");
+                            "Galeria de Fotos");
             if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Pasta indisponível");
             v.put(Media.DATA, new File(dir, name).getAbsolutePath());
         }
@@ -547,20 +547,20 @@ final class Photos {
 
     Uri saveMovie(File file) throws IOException {
         if (!file.isFile() || file.length() == 0) throw new IOException("Vídeo vazio");
-        String name = "Lume_" + System.currentTimeMillis() + ".mp4";
+        String name = "Video_" + System.currentTimeMillis() + ".mp4";
         ContentValues v = new ContentValues();
         v.put(Media.DISPLAY_NAME, name);
         v.put(Media.MIME_TYPE, "video/mp4");
         v.put(Media.DATE_TAKEN, System.currentTimeMillis());
         if (Build.VERSION.SDK_INT >= 29) {
-            v.put(Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Lume");
+            v.put(Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Galeria de Fotos");
             v.put(Media.IS_PENDING, 1);
         } else {
             File dir =
                     new File(
                             Environment.getExternalStoragePublicDirectory(
                                     Environment.DIRECTORY_MOVIES),
-                            "Lume");
+                            "Galeria de Fotos");
             if (!dir.isDirectory() && !dir.mkdirs())
                 throw new IOException("Pasta de vídeos indisponível");
             v.put(Media.DATA, new File(dir, name).getAbsolutePath());
