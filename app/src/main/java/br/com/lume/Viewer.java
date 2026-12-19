@@ -141,7 +141,16 @@ final class Viewer extends LinearLayout {
         LinearLayout actions = a.row();
         a.pad(actions, 6, a.shortScreen() ? 0 : 7);
         if (a.inBin()) {
-            a.addAction(actions, "undo", "Restaurar", ICE, () -> a.itemMenu(one()));
+            a.addAction(
+                    actions,
+                    "undo",
+                    "Restaurar",
+                    ICE,
+                    () -> {
+                        pause();
+                        a.trash(one(), false);
+                    });
+            a.addAction(actions, "delete", "Excluir", 0xffffa292, () -> a.deleteForever(one()));
             a.addAction(actions, "info", "Detalhes", WHITE, () -> a.info(current()));
         } else {
             boolean fav = a.starred(current());

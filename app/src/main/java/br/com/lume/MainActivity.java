@@ -28,6 +28,7 @@ public final class MainActivity extends Ui {
     final ExecutorService io = Executors.newSingleThreadExecutor();
     final ExecutorService large = Executors.newSingleThreadExecutor();
     Photos photos;
+    private final MediaDeletion deletion = new MediaDeletion(this);
     private final Handler main = new Handler(Looper.getMainLooper());
     private int tab = FEED, density, order, loadNumber, sortedBy = -1;
     private boolean ready, searching, resumed, observerOn;
@@ -152,6 +153,7 @@ public final class MainActivity extends Ui {
     @Override
     public void onDestroy() {
         if (observerOn) getContentResolver().unregisterContentObserver(observer);
+        deletion.close();
         if (viewer != null) viewer.dispose();
         main.removeCallbacksAndMessages(null);
         photos.stop();
@@ -167,13 +169,13 @@ public final class MainActivity extends Ui {
     }
 
     private void queueRefresh() {
-        if (!resumed) return;
+        if (!resumed || deletion.active()) return;
         main.removeCallbacks(refresh);
         main.postDelayed(refresh, 400);
     }
 
     private void load() {
-        if (isDestroyed()) return;
+        if (isDestroyed() || deletion.active()) return;
         final int token = ++loadNumber;
         boolean bin = tab == BIN;
         io.execute(
@@ -182,8 +184,10 @@ public final class MainActivity extends Ui {
                         List<Photo> fresh = photos.load(bin);
                         runOnUiThread(
                                 () -> {
-                                    if (isDestroyed() || token != loadNumber || bin != (tab == BIN))
-                                        return;
+                                    if (isDestroyed()
+                                            || deletion.active()
+                                            || token != loadNumber
+                                            || bin != (tab == BIN)) return;
                                     library = fresh;
                                     sortedBy = -1;
                                     ready = true;
@@ -275,7 +279,7 @@ public final class MainActivity extends Ui {
             afterWrite = null;
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
                 if (run != null) run.run();
-            } else toast("O Android precisa de acesso ao armazenamento para salvar a cópia.");
+            } else toast("O Android precisa de acesso ao armazenamento para alterar arquivos.");
         }
     }
 
@@ -342,6 +346,7 @@ public final class MainActivity extends Ui {
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (deletion.onResult(code, result == RESULT_OK)) return;
         if (code == CAMERA && pendingCamera != null) {
             Uri uri = pendingCamera;
             pendingCamera = null;
@@ -590,7 +595,7 @@ public final class MainActivity extends Ui {
         TextView intro =
                 text(
                         "Organize e edite fotos e vídeos. Escolha quais arquivos o Lume pode"
-                            + " acessar.",
+                                + " acessar.",
                         16,
                         muted);
         intro.setGravity(Gravity.CENTER);
@@ -685,6 +690,19 @@ public final class MainActivity extends Ui {
             bar.addView(
                     button("plus", "Criar álbum", accent, () -> newAlbum(Collections.emptyList())));
         bar.addView(button("more", "Mais opções", fg, this::more));
+        if (inBin() && !visible.isEmpty()) {
+            LinearLayout tray = row();
+            inset(tray, shortScreen() ? 0 : 5);
+            tray.addView(title(count(visible.size()), 14, muted), flex(0, WRAP));
+            TextView empty =
+                    pill(
+                            "Esvaziar lixeira",
+                            danger,
+                            dark ? 0xff422529 : 0xffffe9e7,
+                            this::emptyBin);
+            tray.addView(empty);
+            page.addView(tray, wh(MATCH, WRAP));
+        }
         if (tab == FEED && !inSelection()) {
             LinearLayout chips = row();
             chips.setPadding(side(), 0, side(), dp(4));
@@ -1103,6 +1121,9 @@ public final class MainActivity extends Ui {
     private void more() {
         menu(
                 heading(),
+                inBin() && !visible.isEmpty()
+                        ? opt("delete", "Esvaziar lixeira", this::emptyBin)
+                        : null,
                 !albumList() && !visible.isEmpty()
                         ? opt(
                                 "select",
@@ -1137,7 +1158,7 @@ public final class MainActivity extends Ui {
                         "Como usar o Lume",
                         () ->
                                 note(
-                                        "Lume 1.1",
+                                        "Lume 1.2",
                                         "Segure um item para selecionar vários. Toque no círculo ao"
                                             + " lado da data para marcar o dia inteiro.\n\n"
                                             + "Ao abrir uma foto, deslize para navegar, use dois"
@@ -1147,6 +1168,11 @@ public final class MainActivity extends Ui {
                                             + "Em vídeos, arraste a linha do tempo, pause e use"
                                             + " Print para salvar um quadro. Em Editar, ajuste o"
                                             + " trecho, a imagem e o áudio.\n\n"
+                                            + "No menu de um item ou de uma seleção, use Mover para"
+                                            + " a lixeira para poder restaurar ou Excluir"
+                                            + " permanentemente para apagar de vez. Em Lixeira do"
+                                            + " Android, toque em Esvaziar lixeira para apagar os"
+                                            + " itens disponíveis.\n\n"
                                             + "Álbuns, favoritos e arquivo são locais. Desinstalar"
                                             + " o Lume apaga essas marcações. As cópias salvas"
                                             + " ficam em Imagens/Lume ou Filmes/Lume.")));
@@ -1260,7 +1286,7 @@ public final class MainActivity extends Ui {
         boolean all = selected.size() == visible.size();
         head.addView(
                 pill(
-                        all ? "Limpar" : "Todas",
+                        all ? "Limpar" : (screenWidth < dp(350) ? "Tudo" : "Selecionar tudo"),
                         accent,
                         tint,
                         () -> {
@@ -1288,9 +1314,10 @@ public final class MainActivity extends Ui {
                                 navigate(ALBUMS, "a:" + target);
                             }),
                     flex(0, dp(48)));
-        } else if (tab == BIN)
+        } else if (tab == BIN) {
             addAction(actions, "undo", "Restaurar", accent, () -> trash(selection(), false));
-        else {
+            addAction(actions, "delete", "Excluir", danger, () -> deleteForever(selection()));
+        } else {
             addAction(actions, "share", "Enviar", fg, () -> share(selection()));
             addAction(actions, "album", "Álbum", fg, () -> albumMenu(selection()));
             addAction(actions, "heart", "Favoritar", fg, () -> favorite(selection()));
@@ -1449,6 +1476,7 @@ public final class MainActivity extends Ui {
             menu(
                     "Lixeira",
                     opt("undo", "Restaurar", () -> trash(items, false)),
+                    opt("delete", "Excluir permanentemente", () -> deleteForever(items)),
                     items.size() == 1 ? opt("info", "Detalhes", () -> info(items.get(0))) : null);
             return;
         }
@@ -1491,7 +1519,8 @@ public final class MainActivity extends Ui {
                         : null,
                 Build.VERSION.SDK_INT >= 30 && items.stream().allMatch(Photo::system)
                         ? opt("trash", "Mover para a lixeira", () -> trash(items, true))
-                        : null);
+                        : null,
+                opt("delete", "Excluir permanentemente", () -> deleteForever(items)));
     }
 
     private void release(List<Photo> items) {
@@ -1522,7 +1551,7 @@ public final class MainActivity extends Ui {
         return list;
     }
 
-    private void trash(List<Photo> items, boolean toTrash) {
+    void trash(List<Photo> items, boolean toTrash) {
         if (Build.VERSION.SDK_INT < 30) return;
         if (items.size() > 2000) {
             toast("Selecione até 2.000 itens por vez.");
@@ -1536,6 +1565,35 @@ public final class MainActivity extends Ui {
         } catch (Exception ex) {
             toast("O Android não permitiu essa ação.");
         }
+    }
+
+    private void emptyBin() {
+        // Only the unfiltered trash can offer the bulk action.
+        if (!inBin() || searching || inSelection() || !ready || library.isEmpty()) return;
+        deletion.ask(library, true);
+    }
+
+    void deleteForever(List<Photo> items) {
+        if (viewer != null) viewer.pause();
+        deletion.ask(items, false);
+    }
+
+    void deletionFinished(Set<String> deleted, String message) {
+        if (isDestroyed()) return;
+        if (!deleted.isEmpty()) {
+            if (favorites.removeAll(deleted)) saveSet("favorites", favorites);
+            if (archive.removeAll(deleted)) saveSet("archive", archive);
+            for (String album : albums) {
+                String key = "a:" + album;
+                Set<String> members = names(key);
+                if (members.removeAll(deleted)) saveSet(key, members);
+            }
+            library.removeIf(p -> deleted.contains(p.id));
+            photos.clear();
+            finishChange(true);
+        }
+        if (message != null) toast(message);
+        load();
     }
 
     void info(Photo p) {

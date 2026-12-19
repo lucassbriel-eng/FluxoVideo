@@ -172,12 +172,18 @@ final class Glyph extends View {
                 line(14.5f, 5.5f, 18.5f, 9.5f);
                 line(14, 21, 21, 21);
                 break;
+            case "delete":
             case "trash":
                 line(3, 6, 21, 6);
                 line(9, 6, 9, 3, 15, 3, 15, 6);
                 line(5, 6, 6.2f, 21, 17.8f, 21, 19, 6);
-                line(10, 10, 10, 17);
-                line(14, 10, 14, 17);
+                if (name.equals("delete")) {
+                    line(9.5f, 11, 14.5f, 16);
+                    line(14.5f, 11, 9.5f, 16);
+                } else {
+                    line(10, 10, 10, 17);
+                    line(14, 10, 14, 17);
+                }
                 break;
             case "info":
                 dot(12, 12, 9.5f);

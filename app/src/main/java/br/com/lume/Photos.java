@@ -230,6 +230,48 @@ final class Photos {
         return new ArrayList<>(photos.values());
     }
 
+    /** A null state checks presence in either collection state after a system delete. */
+    Set<String> checkItems(List<Photo> batch, Boolean expectedTrash) {
+        Set<String> found = new HashSet<>();
+        for (Uri store : new Uri[] {LIB, VIDEOS}) {
+            Map<Long, Photo> rows = new HashMap<>();
+            for (Photo p : batch) {
+                if (!p.system() || p.video() != store.equals(VIDEOS)) continue;
+                long id = ContentUris.parseId(p.uri);
+                if (!ContentUris.withAppendedId(store, id).equals(p.uri))
+                    throw new IllegalArgumentException("URI de mídia inválida");
+                rows.put(id, p);
+            }
+            if (rows.isEmpty()) continue;
+            boolean modern = Build.VERSION.SDK_INT >= 30;
+            String[] columns =
+                    modern
+                            ? new String[] {
+                                Media._ID, Media.SIZE, Media.DATE_MODIFIED, Media.IS_TRASHED
+                            }
+                            : new String[] {Media._ID, Media.SIZE, Media.DATE_MODIFIED};
+            Bundle query = new Bundle();
+            if (modern) query.putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE);
+            String selection =
+                    Media._ID + " IN (" + android.text.TextUtils.join(",", rows.keySet()) + ")";
+            if (Build.VERSION.SDK_INT >= 29 && expectedTrash != null)
+                selection += " AND " + Media.IS_PENDING + "=0";
+            query.putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection);
+            try (Cursor c = cr.query(store, columns, query, null)) {
+                if (c == null) throw new IllegalStateException("Falha na consulta de mídia");
+                while (c.moveToNext()) {
+                    Photo p = rows.get(c.getLong(0));
+                    if (p == null) continue;
+                    if (expectedTrash == null
+                            || ((modern && c.getInt(3) != 0) == expectedTrash
+                                    && p.bytes == c.getLong(1)
+                                    && p.modified == c.getLong(2))) found.add(p.id);
+                }
+            }
+        }
+        return found;
+    }
+
     Photo readPicked(Uri uri) {
         String mime = cr.getType(uri);
         if (mime == null || !(mime.startsWith("image/") || mime.startsWith("video/"))) return null;

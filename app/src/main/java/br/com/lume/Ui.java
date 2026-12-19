@@ -258,7 +258,7 @@ abstract class Ui extends Activity {
         LinearLayout items = column();
         for (Option o : options) {
             if (o == null) continue;
-            int ink = o.icon.equals("trash") ? danger : fg;
+            int ink = (o.icon.equals("trash") || o.icon.equals("delete")) ? danger : fg;
             LinearLayout l = row();
             pad(l, 12, 10);
             l.setMinimumHeight(dp(53));

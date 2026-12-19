@@ -1,4 +1,4 @@
-# Lume 1.1
+# Lume 1.2
 
 Galeria de fotos e vídeos em português para Android 8.0 ou superior. A branch `galeria` adapta o projeto Android do FluxoVideo e usa o identificador `br.com.lume`, que permite instalar os dois aplicativos no mesmo celular. O Lume usa o AndroidX Media3 para reproduzir e exportar vídeos no aparelho. Não solicita permissão de internet.
 
@@ -22,6 +22,14 @@ Galeria de fotos e vídeos em português para Android 8.0 ou superior. A branch 
 - **Print** salva em PNG o enquadramento visível da foto ou o quadro atual do vídeo, sem as barras de controle. As capturas de vídeo usam a superfície de reprodução e limitam o lado maior a 3.840 ou 2.160 pixels conforme a memória disponível. As fotos da câmera, edições de imagem e capturas vão para `Pictures/Lume`.
 - O ícone de impressora abre a impressão do Android para a foto ou o quadro atual, inclusive **Salvar como PDF** quando disponível. Na impressão em lote, cada página recebe uma foto ou o quadro inicial de um vídeo.
 - No Android 8 e 9, salvar requer autorização de escrita.
+
+## Lixeira e exclusão permanente
+
+- Abra uma foto ou vídeo e toque em **⋯**. Para agir em vários arquivos, segure uma miniatura, marque os itens e toque em **Mais**.
+- **Mover para a lixeira** permite restaurar os itens pelo Android. **Excluir permanentemente** apaga os arquivos do aparelho sem passar pela lixeira. Confira o nome ou a quantidade antes de confirmar. A exclusão permanente não pode ser desfeita.
+- Para limpar a lixeira, abra **Galeria → ⋯ → Lixeira do Android** e toque em **Esvaziar lixeira**. O botão aparece fora da busca quando há itens. Dentro da lixeira, abra um item ou selecione vários para usar **Restaurar** ou **Excluir**.
+- A lixeira exibe as fotos e os vídeos que o Android disponibiliza ao Lume a partir do Android 11. A exclusão direta também funciona em versões anteriores, conforme as permissões do aparelho. Arquivos abertos apenas para leitura pelo seletor ficam de fora. **Remover acesso do Lume** mantém o arquivo original.
+- A exclusão permanente usa grupos de até 500 arquivos. O Android pode pedir uma confirmação por grupo ou, no Android 10, por arquivo. Se cancelar, os itens que já foram excluídos não serão recuperados. O Lume verifica os itens antes de enviar cada grupo e não adiciona automaticamente arquivos novos à seleção.
 
 ## Privacidade
 
@@ -50,6 +58,8 @@ A rotina já existente do GitHub Actions gera o artefato de teste `FluxoVideo-de
 5. Pause um vídeo, avance alguns quadros e faça um print. Confira o PNG e abra a prévia de impressão.
 6. Corte um trecho, retire o áudio, aplique um filtro e salve uma cópia. Confira duração, som e imagem no MP4, mantendo o original. Repita com cancelamento.
 7. Selecione uma foto e um vídeo e salve como PDF. Confira as duas páginas e suas proporções.
-8. Com uma mídia descartável no Android 11 ou superior, teste cancelar a solicitação de lixeira, confirmar e restaurar.
+8. Use uma biblioteca de teste com arquivos descartáveis. No Android 11 ou superior, mova uma foto e um vídeo para a lixeira, restaure um deles e exclua o outro de forma permanente.
+9. Na galeria, cancele a exclusão direta no aviso do app e na confirmação do Android. Confirme que os arquivos seguem disponíveis. Repita confirmando a exclusão e confira que os itens não foram para a lixeira.
+10. Na lixeira de teste, confirme que a busca não oferece **Esvaziar lixeira**. Saia da busca, esvazie a lixeira e confira que a biblioteca principal ficou intacta. Repita com mais de 500 arquivos, cancelando o segundo grupo.
 
 Licença GPL-3.0 ou posterior, conforme o projeto de origem. Consulte [LICENSE](LICENSE).
