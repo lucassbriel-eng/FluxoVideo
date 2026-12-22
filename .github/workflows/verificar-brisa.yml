@@ -1,0 +1,47 @@
+name: Verificação Brisa no Android
+on:
+  push:
+    paths: ['.github/workflows/verificar-brisa.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  iniciar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Testar abertura e controle em Android descartável
+        run: |
+          set -eu
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          image="system-images;android-30;default;x86_64"
+          sdkmanager "$image" "emulator" >/dev/null
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd -n brisa -k "$image" --device pixel --force <<< no
+          if [ ! -f "$ANDROID_AVD_HOME/brisa.ini" ]; then
+            ini="$(find "$HOME" -type f -name brisa.ini -print -quit)"
+            test -n "$ini"
+            export ANDROID_AVD_HOME="$(dirname "$ini")"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -w brisa
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd brisa -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader_indirect -camera-back none > /tmp/emu.log 2>&1 &
+          pid=$!
+
+          timeout 90 adb wait-for-device || { tail /tmp/emu.log; exit 1; }
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell input keyevent 82
+          curl -fsSL https://github.com/lucassbriel-eng/FluxoVideo/releases/download/brisa-plus-v1.1/Brisa-Plus-1.1.apk -o /tmp/brisa.apk
+          echo '4eca096792da9a86d37e8ac4eb65141dff6379a3677ba5dcb395493fc866317f  /tmp/brisa.apk' | sha256sum -c -
+          adb shell wm size 1280x720
+          adb shell wm density 213
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          adb install /tmp/brisa.apk
+          adb shell am start -W -n br.app.brisatv.plus/br.app.brisatv.Main
+          sleep 7
+          adb shell input keyevent KEYCODE_DPAD_RIGHT KEYCODE_DPAD_LEFT
+          adb shell dumpsys window | grep mCurrentFocus | grep br.app.brisatv.plus || { adb logcat -b crash -d | tail -22; exit 1; }
