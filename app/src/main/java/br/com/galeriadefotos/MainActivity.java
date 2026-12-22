@@ -657,7 +657,7 @@ public final class MainActivity extends Ui {
             field.setHintTextColor(muted);
             field.setSingleLine();
             field.setTextSize(16);
-            field.setHint("Nome, data ou álbum");
+            field.setHint("Buscar nome, mês ou álbum");
             pad(field, 15, 6);
             field.setText(query);
             field.setSelection(query.length());
@@ -725,13 +725,15 @@ public final class MainActivity extends Ui {
             LinearLayout chips = row();
             chips.setPadding(side(), 0, side(), dp(4));
             String[] names = {"Tudo", "Fotos", "Vídeos"};
+            chips.setGravity(Gravity.CENTER_VERTICAL);
+            chips.setPadding(side(),dp(2),side(),dp(4));
             for (int index = 0; index < 3; index++) {
                 int target = index;
                 TextView select =
                         pill(
                                 names[index],
-                                kind == index ? accent : muted,
-                                kind == index ? tint : soft,
+                                kind == index ? (dark ? bg : WHITE) : fg,
+                                kind == index ? accent : soft,
                                 () -> {
                                     kind = target;
                                     render(false);
@@ -742,10 +744,24 @@ public final class MainActivity extends Ui {
                 select.setMinHeight(dp(36));
                 chips.addView(
                         select,
-                        wh(Math.min(dp(103), (screenWidth - side() * 2 - dp(12)) / 3), dp(38)));
+                        flex(0, dp(44)));
                 if (index < 2) gap(chips, 6);
             }
             page.addView(chips);
+            if (!visible.isEmpty() && !shortScreen()) {
+                LinearLayout tools = row();
+                tools.setPadding(side(),0,side(),0);
+                TextView total=title(count(visible.size()),14,muted);
+                tools.addView(total,flex(0,dp(48)));
+                if (order<2) {
+                    TextView jump=pill("Ir para mês",accent,tint,this::jumpMonth);
+                    pad(jump,12,6);
+                    tools.addView(jump,wh(WRAP,dp(42)));
+                    gap(tools,4);
+                }
+                tools.addView(button("grid","Alternar tamanho das miniaturas",fg,this::cycleGrid));
+                page.addView(tools);
+            }
         }
         if (tab == FEED && !full() && !shortScreen()) {
             LinearLayout manage = row();
@@ -787,7 +803,11 @@ public final class MainActivity extends Ui {
             button.addView(label(labels[i], 12, color));
             button.setSelected(tab == i);
             ripple(button, 0, 24);
-            click(button, () -> navigate(index, null));
+            button.setContentDescription(labels[i]+(tab==i?", voltar ao topo":""));
+            click(button, () -> {
+                if(index==tab && list!=null && collection==null && !searching) list.setSelection(0);
+                else navigate(index,null);
+            });
             nav.addView(
                     button, wh(Math.min(dp(180), screenWidth / 3), dp(shortScreen() ? 52 : 70)));
         }
@@ -911,8 +931,8 @@ public final class MainActivity extends Ui {
         private final int columns, edge, gutter, cell;
 
         Rows() {
-            edge = folders ? side() : dp(wide() ? 18 : 8);
-            gutter = dp(folders ? 14 : 4);
+            edge = folders ? side() : dp(wide() ? 20 : 12);
+            gutter = dp(folders ? 14 : density==2 ? 3 : 6);
             columns =
                     folders
                             ? Math.max(2, screenWidth / dp(196))
@@ -1005,9 +1025,9 @@ public final class MainActivity extends Ui {
             if (data instanceof Day) {
                 Day day = (Day) data;
                 line.setPadding(side(), dp(i == 0 ? 1 : 9), dp(6), dp(1));
-                line.addView(title(day.name, 17, fg));
+                line.addView(heading(day.name, 17, fg),flex(0,WRAP));
                 gap(line, 10);
-                line.addView(text(count(day.items.size()), 13, muted), flex(0, WRAP));
+                line.addView(text(String.valueOf(day.items.size()), 13, muted),wh(WRAP,WRAP));
                 boolean checked = true;
                 for (Photo p : day.items)
                     if (!selected.contains(p.id)) {
@@ -1062,9 +1082,9 @@ public final class MainActivity extends Ui {
     private View tile(Photo p, int cell) {
         boolean checked = selected.contains(p.id);
         FrameLayout box = new FrameLayout(this);
-        box.setBackground(bg(checked ? tint : soft, 9));
+        box.setBackground(bg(checked ? accent : soft, 13));
         box.setClipToOutline(true);
-        ImageView pic = photoView(p, cell, 8);
+        ImageView pic = photoView(p, cell, 12);
         if (checked) {
             pad(box, 5, 5);
             pic.setAlpha(.75f);
@@ -1216,6 +1236,53 @@ public final class MainActivity extends Ui {
                             }));
         }
         menu("Aparência", options.toArray(new Option[0]));
+    }
+
+    private void jumpMonth() {
+        if (list==null || !(list.getAdapter() instanceof Rows)) return;
+        Rows rows=(Rows)list.getAdapter();
+        Map<String,Integer> byMonth=new LinkedHashMap<>();
+        java.time.format.DateTimeFormatter format=java.time.format.DateTimeFormatter.ofPattern("MMMM 'de' yyyy",new Locale("pt","BR"));
+        for(int i=0;i<rows.getCount();i++){
+            Object row=rows.getItem(i);
+            if(row instanceof Rows.Day){
+                Photo first=((Rows.Day)row).items.get(0);
+                String month=first.timestamp<=0 ? "Sem data" : first.when.format(format);
+                byMonth.putIfAbsent(Character.toUpperCase(month.charAt(0))+month.substring(1),i);
+            }
+        }
+        String[] labels=byMonth.keySet().toArray(new String[0]);
+        new AlertDialog.Builder(this).setTitle("Ir para mês")
+            .setItems(labels,(dialog,index)->{
+                if(list!=null && list.getAdapter()==rows)
+                    list.setSelectionFromTop(byMonth.get(labels[index]),0);
+            }).setNegativeButton("Cancelar",null).show();
+    }
+
+    private void cycleGrid(){
+        Photo anchor=null;
+        if(list!=null){
+            for(int i=list.getFirstVisiblePosition();i<list.getCount();i++){
+                Object row=list.getItemAtPosition(i);
+                if(row instanceof List && !((List<?>)row).isEmpty() && ((List<?>)row).get(0) instanceof Photo){
+                    anchor=(Photo)((List<?>)row).get(0);
+                    break;
+                }
+            }
+        }
+        density=(density+1)%3;
+        prefs.edit().putInt("size",density).apply();
+        render(false);
+        if(anchor!=null && list!=null){
+            for(int i=0;i<list.getCount();i++){
+                Object row=list.getItemAtPosition(i);
+                if(row instanceof List && ((List<?>)row).contains(anchor)){
+                    list.setSelectionFromTop(i>0 && !(list.getItemAtPosition(i-1) instanceof List)?i-1:i,0);
+                    break;
+                }
+            }
+        }
+        toast(new String[]{"Miniaturas grandes","Grade padrão","Grade compacta"}[density]);
     }
 
     private void arrange() {

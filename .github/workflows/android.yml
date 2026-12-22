@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Galeria Android
 on:
   push:
   workflow_dispatch:
@@ -24,7 +24,29 @@ jobs:
       - run: gradle :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: FluxoVideo-debug
+          name: Galeria-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Testar enquadramento e assinatura
+        run: |
+          javac -d /tmp/gallery-tests app/src/main/java/br/com/galeriadefotos/VideoViewport.java tests/VideoViewportTest.java
+          java -cp /tmp/gallery-tests br.com.galeriadefotos.VideoViewportTest
+          cp app/build/outputs/apk/debug/app-debug.apk Galeria-1.4.0.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose Galeria-1.4.0.apk
+          sha256sum Galeria-1.4.0.apk
       - run: gradle :app:lintDebug --no-daemon
+  publicar:
+    needs: build
+    if: github.ref == 'refs/heads/galeria' && github.event_name == 'push' && contains(github.event.head_commit.message, '[galeria14]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Galeria-debug
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv app-debug.apk Galeria-1.4.0.apk
+          gh release create galeria-v1.4.0 Galeria-1.4.0.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Galeria de Fotos 1.4" --prerelease --notes "Edição de teste independente. Atalhos para mês, grade e início. Preferências e álbuns locais permanecem na edição anterior."

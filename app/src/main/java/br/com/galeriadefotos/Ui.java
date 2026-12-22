@@ -35,14 +35,14 @@ abstract class Ui extends Activity {
                                 && (getResources().getConfiguration().uiMode
                                                 & Configuration.UI_MODE_NIGHT_MASK)
                                         == Configuration.UI_MODE_NIGHT_YES);
-        bg = dark ? 0xff151419 : 0xfffaf9fd;
-        surface = dark ? 0xff201f26 : WHITE;
-        fg = dark ? 0xfffaf7ff : 0xff221d2c;
-        muted = dark ? 0xffbcb6c9 : 0xff706b7c;
-        accent = dark ? 0xffcfb8ff : 0xff6734c7;
-        tint = dark ? 0xff423255 : 0xffece4ff;
-        line = dark ? 0xff35343f : 0xffe8e5ee;
-        soft = dark ? 0xff292730 : 0xffefedf5;
+        bg = dark ? 0xff10161c : 0xfff6f8fb;
+        surface = dark ? 0xff18232d : WHITE;
+        fg = dark ? 0xfff3f8fc : 0xff142332;
+        muted = dark ? 0xffacbdca : 0xff526777;
+        accent = dark ? 0xff73dfcf : 0xff006c64c7;
+        tint = dark ? 0xff194740 : 0xffd5f4ed;
+        line = dark ? 0xff2c3a46 : 0xffdce5eb;
+        soft = dark ? 0xff23303b : 0xffe7edf1;
         danger = dark ? 0xffffa292 : 0xffb62f33;
     }
 
