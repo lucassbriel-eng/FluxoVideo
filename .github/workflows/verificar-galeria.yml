@@ -1,0 +1,68 @@
+name: Teste da galeria no Android
+on:
+  push:
+    paths: ['.github/workflows/verificar-galeria.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  iniciar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Testar abertura e controle em Android descartável
+        run: |
+          set -eu
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          image="system-images;android-30;default;x86_64"
+          sdkmanager "$image" "emulator" >/dev/null
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd -n galeria -k "$image" --device pixel --force <<< no
+          if [ ! -f "$ANDROID_AVD_HOME/galeria.ini" ]; then
+            ini="$(find "$HOME" -type f -name galeria.ini -print -quit)"
+            test -n "$ini"
+            export ANDROID_AVD_HOME="$(dirname "$ini")"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -w galeria
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd galeria -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader_indirect -camera-back none > /tmp/emu.log 2>&1 &
+          pid=$!
+
+          timeout 90 adb wait-for-device || { tail /tmp/emu.log; exit 1; }
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell input keyevent 82
+          curl -fsSL https://github.com/lucassbriel-eng/FluxoVideo/releases/download/galeria-v1.4.0/Galeria-1.4.0.apk -o /tmp/gallery.apk
+          echo '94a3db685079162c99b1a22a4d44519b0e5982fb7e88368e5a623fd1093c3995  /tmp/gallery.apk' | sha256sum -c -
+          adb shell wm size 800x1500
+          adb shell wm density 320
+          adb shell wm dismiss-keyguard
+          adb install -g /tmp/gallery.apk
+          adb shell mkdir -p /sdcard/Pictures
+          adb shell screencap -p /sdcard/Pictures/fixture.png
+          adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/fixture.png
+          sleep 4
+          adb shell am start -W -n br.com.galeriadefotos.edicao14/br.com.galeriadefotos.MainActivity
+          sleep 5
+          function checkView(){
+            adb shell uiautomator dump /sdcard/window.xml
+            adb exec-out cat /sdcard/window.xml >/tmp/window.xml
+            python3 - "$1" <<'PY'
+          import xml.etree.ElementTree as E,sys,re,subprocess
+          nodes=list(E.parse('/tmp/window.xml').iter('node'))
+          print([n.get('text') for n in nodes if n.get('text')][:20])
+          n=next(x for x in nodes if sys.argv[1] in (x.get('text'),x.get('content-desc')))
+          a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+          subprocess.run(['adb','shell','input','tap',str((a+c)//2),str((b+d)//2)],check=True)
+          PY
+            sleep 1
+          }
+          checkView "Ir para mês"
+          adb shell uiautomator dump /sdcard/window.xml
+          adb exec-out cat /sdcard/window.xml | grep -q 'Cancelar'
+          adb shell input keyevent KEYCODE_BACK
+          checkView "Alternar tamanho das miniaturas"
+          adb shell dumpsys window | grep mCurrentFocus | grep galeriadefotos
