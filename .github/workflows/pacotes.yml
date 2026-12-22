@@ -1,0 +1,19 @@
+name: Identificar pacotes Android
+on:
+  push:
+    paths: ['*.apk', '.github/workflows/pacotes.yml']
+permissions:
+  contents: read
+jobs:
+  pacotes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          for f in brisa*.apk; do
+            echo "$f"
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$f" | grep -E "^package:|^application-label:|^launchable-activity:" | cut -c1-140
+            unzip -Z1 "$f" | grep -E '^(assets/|res/raw/)' | head -15 || true
+          done
