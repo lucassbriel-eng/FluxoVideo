@@ -39,7 +39,7 @@ abstract class Ui extends Activity {
         surface = dark ? 0xff18232d : WHITE;
         fg = dark ? 0xfff3f8fc : 0xff142332;
         muted = dark ? 0xffacbdca : 0xff526777;
-        accent = dark ? 0xff73dfcf : 0xff006c64c7;
+        accent = dark ? 0xff73dfcf : 0xff006b61;
         tint = dark ? 0xff194740 : 0xffd5f4ed;
         line = dark ? 0xff2c3a46 : 0xffdce5eb;
         soft = dark ? 0xff23303b : 0xffe7edf1;
