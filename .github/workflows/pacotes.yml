@@ -12,8 +12,14 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          for f in brisa*.apk; do
+          for f in brisa-1.0.1.apk; do
             echo "$f"
             "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$f" | grep -E "^package:|^application-label:|^launchable-activity:" | cut -c1-140
             unzip -Z1 "$f" | grep -E '^(assets/|res/raw/)' | head -15 || true
+            for asset in ads third track adaway NOTICE; do
+              echo "ASSET $asset"
+              unzip -p "$f" assets/$asset.txt | wc -l
+              unzip -p "$f" assets/$asset.txt | head -5 | cut -c1-95 || true
+            done
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$f"
           done
