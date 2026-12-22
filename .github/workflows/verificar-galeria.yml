@@ -62,7 +62,9 @@ jobs:
           }
           checkView "Ir para mês"
           adb shell uiautomator dump /sdcard/window.xml
-          adb exec-out cat /sdcard/window.xml | grep -q 'Cancelar'
+          adb exec-out cat /sdcard/window.xml >/tmp/dialog.xml
+          grep -o 'text="[^"]*"' /tmp/dialog.xml
+          grep -qi 'Cancelar' /tmp/dialog.xml
           adb shell input keyevent KEYCODE_BACK
           checkView "Alternar tamanho das miniaturas"
           adb shell dumpsys window | grep mCurrentFocus | grep galeriadefotos
