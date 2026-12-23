@@ -1,20 +1,24 @@
-import requests,concurrent.futures as cf,re,subprocess,json,unicodedata
-def norm(s):return unicodedata.normalize("NFKD",s.lower()).encode("ascii","ignore").decode()
-def find(server):
- try:
-  a=requests.get("https://"+server+".api.radio-browser.info/json/stations/bycountrycodeexact/BR?hidebroken=true&limit=20000",headers={"User-Agent":"RadioBrasil/1.0"},timeout=18).json()
-  print(server,len(a))
-  return {x['url_resolved']:(x['name'],x['homepage'],x['state'],x['tags'][:40]) for x in a if re.search(r'melodia|93 fm|93fm|novo tempo|trans mundial|aleluia|feliz fm|gospel fm|107 fm|107fm|boas novas|musical fm|nossa radio|rede super|super 100|cidade gospel|sara brasil|rede liberdade|rede crist[aã]|radio rtm|radio ipda|rede boas|rede massa gospel',norm(x['name']))}
- except Exception as e:print(str(e)[:90]);return {}
-urls={}
-with cf.ThreadPoolExecutor(4) as pool:
- for d in pool.map(find,['de1','at1']):urls.update(d)
-print('TOTAL',len(urls))
-import imageio_ffmpeg as ff
-def probe(u):
- if not u.startswith("https://"):return
- try:
-  r=subprocess.run([ff.get_ffmpeg_exe(),'-loglevel','error','-i',u,'-t','1','-map','0:a:0','-f','s16le','-'],capture_output=True,timeout=14)
-  if len(r.stdout)>12000:print("LIVE",urls[u],u)
- except Exception:pass
-with cf.ThreadPoolExecutor(12) as pool:list(pool.map(probe,list(urls)[:220]))
+from pathlib import Path
+import json
+stations=[
+ ["107 FM","107,5","Belo Horizonte","MG","stm3.srvif.com:8304/;"],
+ ["Melodia FM","97,5","Rio de Janeiro","RJ","server01.ouvir.radio.br:8033/stream"],
+ ["93 FM","93,3","Rio de Janeiro","RJ","8136.brasilstream.com.br/stream"],
+ ["Gospel FM","90,1","São Paulo","SP","shoutcast2.s12.com.br:16002/;stream.nsv&type=mp3"],
+ ["Rede Aleluia","99,5","São Paulo","SP","azrmcsoftbroadcast.com.br/listen/rd99fm/rd99fm.aac"],
+ ["Sara Brasil","99,7","Brasília","DF","hts07.brascast.com:13482/live"],
+ ["Melodia Gospel","96,7","Foz do Iguaçu","PR","srv2.braudio.com.br/7598"]]
+root=Path('orig')
+air=root/'smali/br/app/radio/Air.smali'
+s=air.read_text()
+assert 'const/16 v0, 0xc' in s
+s=s.replace('const/16 v0, 0xc','const/16 v0, '+hex(12+len(stations)),1)
+anchor='    sput-object v0, Lbr/app/radio/Air;->list:[[Ljava/lang/String;'
+assert s.count(anchor)==1
+for idx,row in enumerate(stations,12):
+ block=''.join('    const-string v%d, %s\n'%(i,json.dumps(x)) for i,x in enumerate(row,1))
+ block+='    filled-new-array {v1, v2, v3, v4, v5}, [Ljava/lang/String;\n    move-result-object v1\n    const/16 v2, '+hex(idx)+'\n    aput-object v1, v0, v2\n'
+ s=s.replace(anchor,block+anchor)
+air.write_text(s)
+m=root/'AndroidManifest.xml'
+m.write_text(m.read_text().replace('package="br.app.radio"','package="br.app.radio.gospel"').replace('android:label="Rádio"','android:label="Rádio +"'))
