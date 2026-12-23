@@ -14,8 +14,9 @@ jobs:
           curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o /tmp/apktool.jar
           java -jar /tmp/apktool.jar d -f radio.apk -o orig
           cd orig/smali/br/app/radio
-          ls
-          grep -nE '^\.method|antenaone|ALPHAFM' *.smali | grep -v ExternalSynthetic | head -155
+          sed -n '67,263p;1134,1277p' Air.smali | sed '/^$/d'
+          grep -nE 'Air;->|const-string|array-length|rem-int|packed-switch|sparse-switch' 'Main$Screen.smali' Main.smali 'Air$1.smali'
           cd "$GITHUB_WORKSPACE"
+          cat orig/AndroidManifest.xml | head -28
           python3 -m pip install -q requests imageio-ffmpeg
           python3 stations.py
