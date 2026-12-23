@@ -22,3 +22,11 @@ for idx,row in enumerate(stations,12):
 air.write_text(s)
 m=root/'AndroidManifest.xml'
 m.write_text(m.read_text().replace('package="br.app.radio"','package="br.app.radio.gospel"').replace('android:label="Rádio"','android:label="Rádio +"'))
+
+screen=air.with_name("Main$Screen.smali")
+t=screen.read_text()
+assert 'const/16 p1, 0xc' in t
+t=t.replace('const/16 p1, 0xc','const/16 p1, 0x13',1)
+colors=['-0xe38777','-0x406983','-0x7295e0','-0x86543b','-0xb28320','-0x54a190','-0xa1a350']
+t=t.replace('    .end array-data',''.join('        '+c+'\n' for c in colors)+'    .end array-data',1)
+screen.write_text(t)
