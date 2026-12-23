@@ -37,11 +37,9 @@ public class Air extends MediaSessionService {
  List<MediaItem> items=new ArrayList<>();int j=0;
  for(String[] a:all){String u=a[3];if(!u.contains("/"))u="playerservices.streamtheworld.com/api/livestream-redirect/"+u+".aac";
  items.add(new MediaItem.Builder().setMediaId(""+j++).setUri("https://"+u).setMediaMetadata(new MediaMetadata.Builder().setTitle(a[0]).setArtist(a[1]+" FM • "+a[2]).build()).build());}
- player.setMediaItems(items,getSharedPreferences("radio",0).getInt("last",0),C.TIME_UNSET);
+ player.setMediaItems(items,0,C.TIME_UNSET);
  player.setRepeatMode(Player.REPEAT_MODE_ALL);
- player.addListener(new Player.Listener(){
- public void onMediaItemTransition(MediaItem item,int reason){if(item!=null)getSharedPreferences("radio",0).edit().putInt("last",player.getCurrentMediaItemIndex()).apply();}
- });
+
  session=new MediaSession.Builder(this,player).setSessionActivity(PendingIntent.getActivity(this,0,new Intent(this,Home.class),PendingIntent.FLAG_IMMUTABLE)).build();
  }
  public MediaSession onGetSession(MediaSession.ControllerInfo c){return session;}

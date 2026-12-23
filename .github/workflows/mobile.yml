@@ -66,6 +66,10 @@ jobs:
           subprocess.run(['adb','shell','input','tap',str((a+c)//2),str((b+d)//2)],check=True)
           PY
           }
+          tapText Favoritas
+          tapText 'Remover dos favoritos Portal FM'
+          tapText Todas
+          tapText 'Favoritar Portal FM'
           tapText Evangélicas
           tapText 'Favoritar 107 FM'
           tapText Favoritas
@@ -83,4 +87,4 @@ jobs:
       - name: Publicar
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create radio-celular-v1 Radio-Celular.apk --target "$GITHUB_SHA" --prerelease --title "Rádio + para celular" --notes "Android 8 ou posterior. 19 estações, favoritas, busca, temporizador e reprodução em segundo plano. Versão de teste."
+        run: gh release create radio-celular-portal-v1 Radio-Celular.apk --target "$GITHUB_SHA" --prerelease --title "Rádio + para celular" --notes "Android 8 ou posterior. Portal FM favorita de fábrica. 19 estações, favoritas, busca, temporizador e reprodução em segundo plano. Versão de teste."
