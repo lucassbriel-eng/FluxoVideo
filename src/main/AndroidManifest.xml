@@ -4,7 +4,7 @@
 <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
-<application android:label="Rádio +" android:icon="@drawable/radio" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
+<application android:label="Rádio + 30" android:icon="@drawable/radio" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
 <activity android:name=".Home" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 </activity>

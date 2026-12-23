@@ -58,7 +58,7 @@ public class Home extends Activity {
   else{hero.addView(head);buttons.setPadding(0,dp(compact?3:13),0,0);hero.addView(buttons);}
   frame.addView(hero);
   tabs=line(false);frame.addView(tabs,-1,dp(58));
-  search=new EditText(this);search.setHint("Buscar rádio, cidade ou frequência");search.setSingleLine(true);search.setTextSize(14);search.setTextColor(light);search.setHintTextColor(muted);search.setPadding(dp(16),0,dp(12),0);search.setBackground(box(panel,15));frame.addView(search,-1,dp(46));
+  search=new EditText(this);search.setContentDescription("Pesquisar");search.setHint("Buscar rádio, cidade ou frequência");search.setSingleLine(true);search.setTextSize(14);search.setTextColor(light);search.setHintTextColor(muted);search.setPadding(dp(16),0,dp(12),0);search.setBackground(box(panel,15));frame.addView(search,-1,dp(46));
   scroll=new ScrollView(this);list=line(true);list.setPadding(0,dp(6),0,dp(20));scroll.addView(list);frame.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){}public void afterTextChanged(Editable e){rows();scroll.scrollTo(0,0);}});
   filters();render();
@@ -76,13 +76,13 @@ public class Home extends Activity {
  }
  void tune(int id){if(player==null)return;player.seekToDefaultPosition(id);player.prepare();player.play();}
  String key(String s){return java.text.Normalizer.normalize(s.toLowerCase(Locale.ROOT),java.text.Normalizer.Form.NFD).replaceAll("\\p{M}","").replace('.',',');}
- boolean visible(int i){return (tab==0||tab==1&&i>=12||tab==2&&p.getBoolean("f"+i,i==0))&&key(Air.all[i][0]+" "+Air.all[i][1]+" "+Air.all[i][2]).contains(key(search.getText().toString().trim()));}
- void step(int n){for(int j=1;j<=19;j++){int i=(current+n*j+19)%19;if(visible(i)){tune(i);return;}}}
+ boolean visible(int i){return (tab==0||tab==1&&i>=12&&i<19||tab==2&&p.getBoolean("f"+i,i==0))&&key(Air.all[i][0]+" "+Air.all[i][1]+" "+Air.all[i][2]).contains(key(search.getText().toString().trim()));}
+ void step(int n){for(int j=1;j<=Air.all.length;j++){int i=(current+n*j+Air.all.length)%Air.all.length;if(visible(i)){tune(i);return;}}}
  void filters(){
   tabs.removeAllViews();for(int j=0;j<3;j++){int i=j;String s=new String[]{"Todas","Evangélicas","Favoritas"}[i];TextView t=action(s,14,s,()->{tab=i;search.setText("");filters();scroll.scrollTo(0,0);});t.setTextColor(tab==j?ink:muted);if(tab==j)t.setBackground(box(lilac,22));t.setMinHeight(dp(40));flex(tabs,t);}rows();
  }
  void rows(){
-  list.removeAllViews();for(int j=0;j<19;j++){if(!visible(j))continue;int id=j;String[] a=Air.all[id];LinearLayout r=line(false);r.setPadding(dp(9),dp(9),dp(2),dp(9));r.setBackground(box(id==current?0xff342b57:ink,17));r.setOnClickListener(v->tune(id));
+  list.removeAllViews();for(int j=0;j<Air.all.length;j++){if(!visible(j))continue;int id=j;String[] a=Air.all[id];LinearLayout r=line(false);r.setPadding(dp(9),dp(9),dp(2),dp(9));r.setBackground(box(id==current?0xff342b57:ink,17));r.setOnClickListener(v->tune(id));
    int color=new int[]{0xffb8acff,0xff91e5db,0xffffc79a,0xfff8acca,0xff92cbff}[j%5];TextView freq=text(a[1],15,color,true);freq.setBackground(box(0x22ffffff& (color&0xffffff|0x22_000000),14));r.addView(freq,dp(56),dp(51));
    LinearLayout labels=line(true);labels.setPadding(dp(12),0,0,0);TextView name=text(a[0],16,light,true),place=text(a[2],13,muted,false);name.setGravity(16);place.setGravity(16);labels.addView(name,-1,-2);labels.addView(place,-1,-2);flex(r,labels);
    boolean saved=p.getBoolean("f"+id,id==0);TextView heart=action(saved?"♥":"♡",24,(saved?"Remover dos favoritos ":"Favoritar ")+a[0],()->{p.edit().putBoolean("f"+id,!saved).apply();rows();});heart.setTextColor(saved?0xffff94bb:muted);r.addView(heart,dp(49),dp(49));list.addView(r);

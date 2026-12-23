@@ -26,7 +26,18 @@ public class Air extends MediaSessionService {
  {"Gospel FM","90,1","São Paulo • SP","shoutcast2.s12.com.br:16002/;stream.nsv&type=mp3"},
  {"Rede Aleluia","99,5","São Paulo • SP","azrmcsoftbroadcast.com.br/listen/rd99fm/rd99fm.aac"},
  {"Sara Brasil","99,7","Brasília • DF","hts07.brascast.com:13482/live"},
- {"Melodia Gospel","96,7","Foz do Iguaçu • PR","srv2.braudio.com.br/7598"}};
+ {"Melodia Gospel","96,7","Foz do Iguaçu • PR","srv2.braudio.com.br/7598"},
+ {"Rádio Globo","88,1","Rio de Janeiro • RJ","playerservices.streamtheworld.com/api/livestream-redirect/RADIO_GLOBO_RJAAC.aac?dist=site"},
+ {"Bandeirantes","90,9","São Paulo • SP","playerservices.streamtheworld.com/api/livestream-redirect/RadioBandeirantesAAC"},
+ {"TMC BH","88,7","Belo Horizonte • MG","playerservices.streamtheworld.com/api/livestream-redirect/RT_BHAAC.aac"},
+ {"TMC SP","100,1","São Paulo • SP","playerservices.streamtheworld.com/api/livestream-redirect/RT_SPAAC.aac"},
+ {"Metropolitana","98,5","São Paulo • SP","ice.fabricahost.com.br/metropolitana985sp"},
+ {"Rádio Disney","91,3","São Paulo • SP","playerservices.streamtheworld.com/api/livestream-redirect/DISNEY_BRA_SP_ADP.aac"},
+ {"89 A Rádio Rock","89,1","São Paulo • SP","playerservices.streamtheworld.com/api/livestream-redirect/RADIO_89FM_ADP.aac"},
+ {"Kiss FM","92,5","São Paulo • SP","playerservices.streamtheworld.com/api/livestream-redirect/RADIO_KISSFM_ADP.aac"},
+ {"JB FM","99,9","Rio de Janeiro • RJ","playerservices.streamtheworld.com/api/livestream-redirect/JBFMAAC1.aac"},
+ {"NovaBrasil","89,7","São Paulo • SP","playerservices.streamtheworld.com/api/livestream-redirect/NOVABRASIL_SPAAC.aac"},
+ {"Clube FM","105,5","Brasília • DF","8157.brasilstream.com.br/stream"}};
  MediaSession session;ExoPlayer player;
  static Air active;static long end;Handler h=new Handler(Looper.getMainLooper());
  Runnable sleep=()->{end=0;player.pause();};
