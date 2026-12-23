@@ -1,7 +1,6 @@
 name: Radio
 on:
-  push:
-    branches: [radio-gospel]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -69,9 +68,3 @@ jobs:
           adb shell dumpsys audio | grep 'AudioPlaybackConfiguration.*state:started' || true
           adb logcat -b crash -d | head -25
           adb shell dumpsys window | grep mCurrentFocus | grep radio
-      - name: Corrigir
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload radio-plus-1 Radio-Plus.apk --clobber
-          gh release edit radio-plus-1 --title "Rádio + • 19 estações • tela corrigida"

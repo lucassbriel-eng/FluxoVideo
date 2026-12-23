@@ -14,21 +14,11 @@ jobs:
           python - <<'PY'
           import requests,concurrent.futures as cf,re,subprocess,json,unicodedata,imageio_ffmpeg
           def norm(s):return unicodedata.normalize("NFKD",s.lower()).encode("ascii","ignore").decode()
-          urls={}
-          for server in ['de1','at1','fi1']:
+          for url in ['https://www.cnnbrasil.com.br/ao-vivo/','https://www.cxradio.com.br/radio/cnn-brasil','https://www.cnnbrasil.com.br/','https://tmc.com.br/ao-vivo/']:
            try:
-            a=requests.get("https://"+server+".api.radio-browser.info/json/stations/bycountrycodeexact/BR?limit=20000",headers={"User-Agent":"RadioBrasil/1.0"},timeout=14).json()
-            print(server,len(a))
-            for x in a:
-             if re.search(r'globo|cnn|tmc|bandeirantes|transamerica|89 fm|89 a radio|rock fm|kiss fm|metropolitana|jovem pan fm|energia 97|radio disney|paradiso|sulamerica|mix fm sao|radio cidade|nova brasil|novabrasil|clube fm brasilia|jb fm|jbfm|radio 98 fm bh',norm(x['name'])):
-              urls[x["url_resolved"]]=(x['name'],x['homepage'],x['state'])
-            if len(a)>3000:break
-           except Exception as e:print(str(e)[:90])
-          def probe(u):
-           if not u.startswith('https://'):return
-           try:
-            r=subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-i',u,'-t','1','-map','0:a:0','-f','s16le','-'],capture_output=True,timeout=12)
-            if len(r.stdout)>12000:print("LIVE",urls[u],u)
+            r=requests.get(url,timeout=12)
+            print(url,r.status_code)
+            for x in set(re.findall(r'https?://[^\s"<>{}]+',r.text.replace('\\/','/'))):
+             if re.search('streamtheworld|m3u8|mp3|\.aac|brasilstream|icecast|liveplayer|/stream|\.m3u',x,re.I):print(x.split('?')[0][:130])
            except Exception:pass
-          with cf.ThreadPoolExecutor(12) as pool:list(pool.map(probe,list(urls)[:220]))
           PY
