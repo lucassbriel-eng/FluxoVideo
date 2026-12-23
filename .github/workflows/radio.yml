@@ -1,11 +1,11 @@
 name: Radio
 on:
-  workflow_dispatch:
+  push:
+    branches: [radio-gospel]
 permissions:
-  contents: write
+  contents: read
 jobs:
   apk:
-    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -13,55 +13,6 @@ jobs:
           export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
           curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o /tmp/apktool.jar
           java -jar /tmp/apktool.jar d -f radio.apk -o orig
-          grep -nE '0xc$|0xb$|new-array.*\\[Z|aget-boolean' orig/smali/br/app/radio/Main*.smali | head -30
-          python3 stations.py
-          java -jar /tmp/apktool.jar b orig -o unsigned.apk
-          zipalign -f 4 unsigned.apk ready.apk
-          keytool -genkeypair -keystore /tmp/test.jks -alias radio -storepass android -keypass android -keyalg RSA -validity 8000 -dname CN=Radio
-          apksigner sign --ks /tmp/test.jks --ks-pass pass:android --out Radio-Plus.apk ready.apk
-          apksigner verify --verbose Radio-Plus.apk
-          aapt dump badging Radio-Plus.apk | head -10
-      - name: Testar
-        run: |
-          sudo chgrp "$(id -gn)" /dev/kvm
-          sudo chmod g+rw /dev/kvm
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
-          image="system-images;android-30;default;x86_64"
-          sdkmanager "$image" "emulator" >/dev/null
-          export ANDROID_USER_HOME="$HOME/.android"
-          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
-          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
-          mkdir -p "$ANDROID_AVD_HOME"
-          avdmanager create avd -n radio -k "$image" --device pixel --force <<< no
-          if [ ! -f "$ANDROID_AVD_HOME/radio.ini" ]; then
-            ini="$(find "$HOME" -type f -name radio.ini -print -quit)"
-            test -n "$ini"
-            export ANDROID_AVD_HOME="$(dirname "$ini")"
-          fi
-          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -w radio
-          adb start-server
-          "$ANDROID_HOME/emulator/emulator" -avd radio -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader_indirect -camera-back none > /tmp/emu.log 2>&1 &
-          pid=$!
-
-          timeout 90 adb wait-for-device || { tail /tmp/emu.log; exit 1; }
-          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
-          adb shell input keyevent 82
-          adb shell wm size 1920x1080
-          adb shell wm density 240
-          adb install Radio-Plus.apk
-          adb shell am start -W -n br.app.radio.gospel/br.app.radio.Main
-          sleep 5
-          adb logcat -b crash -d | head -25
-          adb shell dumpsys window | grep mCurrentFocus | grep radio
-          adb shell input keyevent 20 20 20 20 20 20 20 20 20 20 20 20
-          sleep 2
-          adb shell input keyevent 23
-          sleep 10
-          adb shell dumpsys media_session | grep -iE 'radio|metadata|description|PlaybackState' | head -16 || true
-          adb shell dumpsys audio | grep 'AudioPlaybackConfiguration.*state:started' || true
-          adb logcat -b crash -d | head -25
-          adb shell dumpsys window | grep mCurrentFocus | grep radio
-      - name: Publicar
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create radio-plus-1 Radio-Plus.apk --target "$GITHUB_SHA" --prerelease --title "Rádio + • 19 estações" --notes "Edição paralela com 12 rádios originais e 7 evangélicas, nas posições 13 a 19. Assinatura de teste."
+          cd orig/smali/br/app/radio
+          sed -n '155,300p' 'Main$Screen.smali'
+          grep -nE 'aget|aput|filled-new-array|array-data|new-array|0xc$' Main*.smali
