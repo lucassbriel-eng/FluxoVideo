@@ -1,7 +1,6 @@
 name: Radio
 on:
-  push:
-    branches: [radio-gospel]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
