@@ -1,6 +1,8 @@
 name: Radio
 on:
-  workflow_dispatch:
+  push:
+    branches: [radio-gospel]
+    paths: ['stations.py', '.github/workflows/radio.yml']
 permissions:
   contents: write
 jobs:
@@ -19,9 +21,9 @@ jobs:
           java -jar /tmp/apktool.jar b orig -o unsigned.apk
           zipalign -f 4 unsigned.apk ready.apk
           keytool -genkeypair -keystore /tmp/test.jks -alias radio -storepass android -keypass android -keyalg RSA -validity 8000 -dname CN=Radio
-          apksigner sign --ks /tmp/test.jks --ks-pass pass:android --out Radio-Plus.apk ready.apk
-          apksigner verify --verbose Radio-Plus.apk
-          aapt dump badging Radio-Plus.apk | head -10
+          apksigner sign --ks /tmp/test.jks --ks-pass pass:android --out Radio-TV-30.apk ready.apk
+          apksigner verify --verbose Radio-TV-30.apk
+          aapt dump badging Radio-TV-30.apk | head -10
       - name: Testar
         run: |
           sudo chgrp "$(id -gn)" /dev/kvm
@@ -49,15 +51,15 @@ jobs:
           adb shell input keyevent 82
           adb shell wm size 1920x1080
           adb shell wm density 240
-          adb install Radio-Plus.apk
-          adb shell am start -W -n br.app.radio.gospel/br.app.radio.Main
+          adb install Radio-TV-30.apk
+          adb shell am start -W -n br.app.radio.plus30/br.app.radio.Main
           sleep 5
           adb logcat -b crash -d | head -25
           adb shell dumpsys window | grep mCurrentFocus | grep radio
-          adb shell input keyevent 20 20 20 20 20 20 20 20 20 20 20 20
+          adb shell input keyevent 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20
           sleep 2
           adb shell input keyevent 23
-          for i in {1..9}; do
+          for i in {1..11}; do
             sleep 7
             adb shell dumpsys media_session | grep -E 'description=|PlaybackState' | head -3 || true
             adb shell dumpsys audio | grep 'AudioPlaybackConfiguration.*state:started' || true
@@ -68,3 +70,7 @@ jobs:
           adb shell dumpsys audio | grep 'AudioPlaybackConfiguration.*state:started' || true
           adb logcat -b crash -d | head -25
           adb shell dumpsys window | grep mCurrentFocus | grep radio
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create radio-tv-30 Radio-TV-30.apk --target "$GITHUB_SHA" --prerelease --title "Rádio + 30 • TV e Fire Stick" --notes "Edição de teste separada com as 19 rádios anteriores e 11 novas estações."
