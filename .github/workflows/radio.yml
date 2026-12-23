@@ -1,0 +1,16 @@
+name: Radio
+on:
+  push:
+    branches: [radio-gospel]
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          aapt dump badging radio.apk | head -10
+          unzip -Z1 radio.apk | grep -E '^assets|raw/|dex$' | head -50
+          unzip -p radio.apk classes.dex | strings | grep -Ei 'radio|\.json|https?://' | cut -c1-120 | head -60
