@@ -1,0 +1,19 @@
+name: Voz
+on:
+  push:
+    branches: [fire-voz]
+permissions:
+  contents: read
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o /tmp/apktool.jar
+          java -jar /tmp/apktool.jar d -f radio.apk -o orig
+          cd orig/smali/br/app/radio
+          head -115 'Air$1.smali'
+          grep -nE 'setActions|setActive|0x237|fav|Favorite|initial' Main.smali Air.smali
+          sed -n '987,1090p' Air.smali
+          head -25 ../../../../AndroidManifest.xml
