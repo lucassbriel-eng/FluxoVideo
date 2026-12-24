@@ -1,11 +1,11 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.app.centralsala" android:versionCode="2" android:versionName="1.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.app.centralsala2" android:versionCode="2" android:versionName="1.1">
 <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="33"/>
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
 <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
-<queries><package android:name="br.app.radio.voz"/><package android:name="br.navegador.voz"/><package android:name="br.com.audiolivre.sala"/></queries>
-<application android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="false" android:label="Central Sala" android:icon="@drawable/icon" android:banner="@drawable/icon">
+<queries><package android:name="br.app.radio.voz"/><package android:name="br.navegador.voz"/><package android:name="br.com.audiolivre.salafluida"/></queries>
+<application android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="false" android:label="Central Sala 2" android:icon="@drawable/icon" android:banner="@drawable/icon">
 <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:screenOrientation="landscape">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
 <service android:name=".Link" android:exported="false"/>
