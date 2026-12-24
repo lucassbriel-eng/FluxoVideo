@@ -18,7 +18,11 @@ public class Voice extends Activity{
  super.onCreate(b);
  int n=match(getIntent().getStringExtra("query"));
  startActivity(new Intent().setClassName(this,"br.app.radio.Main"));
- if(n>=0)startService(new Intent("tune").setClassName(this,"br.app.radio.Air").putExtra("index",n));
+ if(n>=0){
+  android.util.Log.i("RadioVoz","Destino "+n);
+  final android.content.Context app=getApplicationContext();
+  new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->app.startService(new Intent("tune").setClassName(app,"br.app.radio.Air").putExtra("index",n)),1100);
+ }
  else android.widget.Toast.makeText(this,"Escolha uma estação da lista",0).show();
  finish();
  }
