@@ -1,4 +1,4 @@
-package br.app.centralvoz;
+package br.app.centralsala;
 import android.app.*;
 import android.content.*;
 import android.os.*;
@@ -10,7 +10,7 @@ public class Link extends Service{
  public IBinder onBind(Intent i){return null;}
  Notification note(String t){
  Notification.Builder n=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,"central"):new Notification.Builder(this);
- return n.setSmallIcon(R.drawable.icon).setContentTitle("Minha Central").setContentText(t).setContentIntent(PendingIntent.getActivity(this,1,new Intent(this,Main.class),PendingIntent.FLAG_IMMUTABLE)).setOngoing(true).build();}
+ return n.setSmallIcon(R.drawable.icon).setContentTitle("Central Sala").setContentText(t).setContentIntent(PendingIntent.getActivity(this,1,new Intent(this,Main.class),PendingIntent.FLAG_IMMUTABLE)).setOngoing(true).build();}
  void show(String s){state=s;if(Main.shown!=null)Main.shown.status.setText(s);}
  public void onCreate(){
  super.onCreate();prefs=getSharedPreferences("local",0);if(Build.VERSION.SDK_INT>=26)getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("central","Pedidos da Alexa",3));

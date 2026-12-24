@@ -1,4 +1,4 @@
-package br.app.centralvoz;
+package br.app.centralsala;
 import android.app.*;
 import android.content.*;
 import android.graphics.drawable.*;
@@ -16,7 +16,7 @@ public class Main extends Activity{
  LinearLayout row(){LinearLayout r=new LinearLayout(this);body.addView(r);return r;}
  public void onCreate(Bundle state){
  super.onCreate(state);p=getSharedPreferences("local",0);ScrollView sc=new ScrollView(this);sc.setBackgroundColor(0xff0a1624);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(d(38),d(16),d(38),d(40));sc.addView(body);setContentView(sc);
- label("Minha Central",30,0xffffffff);status=label("Atalhos do Fire TV",14,0xff63dfc8);
+ label("Central Sala",30,0xffffffff);status=label("Atalhos do Fire TV",14,0xff63dfc8);
  LinearLayout r=row();button(r,"Portal FM",()->open("radio","Portal FM"));button(r,"Jogo do Galo",()->open("jogo","Galo"));button(r,"Louvores",()->open("video","louvores"));
  r.getChildAt(0).requestFocus();
  query=field("Digite ou dite o nome da estação, jogo, programa ou vídeo","");
@@ -35,7 +35,7 @@ public class Main extends Activity{
  void open(String kind,String s){try{startActivity(route(this,kind,s));}catch(Exception e){say("Instale a edição de voz deste aplicativo");}}
  static Intent route(Context c,String kind,String s){
  if(kind.equals("radio"))return new Intent("android.media.action.MEDIA_PLAY_FROM_SEARCH").setClassName("br.app.radio.voz","br.app.radio.Voice").putExtra("query",s);
- if(kind.equals("video"))return new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/results?search_query="+Uri.encode(s))).setPackage("br.com.audiolivre.tv6h");
+ if(kind.equals("video"))return new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/results?search_query="+Uri.encode(s))).setPackage("br.com.audiolivre.sala");
  if(!kind.equals("jogo")&&!kind.equals("programa"))throw new IllegalArgumentException();
  String host=c.getSharedPreferences("local",0).getString("site","");
  if(kind.equals("jogo"))s=s.replaceAll("(?iu)\\bgalo\\b","Atlético Mineiro")+" jogo hoje onde assistir canal";

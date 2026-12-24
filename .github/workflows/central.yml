@@ -1,7 +1,7 @@
-name: Central
+name: Sala
 on:
   push:
-    branches: [central-voz]
+    branches: [edicao-sala]
 permissions:
   contents: write
 jobs:
@@ -22,9 +22,9 @@ jobs:
           zip -j unsigned.apk dex/classes.dex
           zipalign -f 4 unsigned.apk ready.apk
           keytool -genkeypair -keystore /tmp/test.jks -alias radio -storepass android -keypass android -keyalg RSA -validity 8000 -dname CN=Radio
-          apksigner sign --ks /tmp/test.jks --ks-pass pass:android --out Minha-Central.apk ready.apk
-          apksigner verify --verbose Minha-Central.apk
-          aapt dump badging Minha-Central.apk | head -10
+          apksigner sign --ks /tmp/test.jks --ks-pass pass:android --out Central-Sala.apk ready.apk
+          apksigner verify --verbose Central-Sala.apk
+          aapt dump badging Central-Sala.apk | head -10
       - name: Testar
         run: |
           sudo chgrp "$(id -gn)" /dev/kvm
@@ -52,13 +52,13 @@ jobs:
           adb shell input keyevent 82
           adb shell wm size 1920x1080
           adb shell wm density 240
-          adb install Minha-Central.apk
+          adb install Central-Sala.apk
           curl -fsSL https://github.com/lucassbriel-eng/FluxoVideo/releases/download/radio-voz-1/Radio-Voz.apk -o /tmp/r.apk
           curl -fsSL https://github.com/lucassbriel-eng/navegador-firestick/releases/download/navegador-voz-1/Navegador-Voz.apk -o /tmp/n.apk
-          curl -fsSL https://github.com/lucassbriel-eng/Audiolivre/releases/download/yt-voz-6h/YouTube-Voz-6h.apk -o /tmp/y.apk
+          curl -fsSL https://github.com/lucassbriel-eng/Audiolivre/releases/download/youtube-sala-3299/YouTube-Sala.apk -o /tmp/y.apk
           for f in /tmp/{r,n,y}.apk; do adb install "$f"; done
           function abrir(){
-            adb shell am start -W -n br.app.centralvoz/.Main
+            adb shell am start -W -n br.app.centralsala/.Main
             sleep 2
             adb shell uiautomator dump /sdcard/ui.xml
             adb exec-out cat /sdcard/ui.xml >/tmp/ui
@@ -77,8 +77,8 @@ jobs:
           abrir 'Jogo do Galo' navegador.voz
           adb shell uiautomator dump /sdcard/browser.xml || true
           adb exec-out cat /sdcard/browser.xml | grep -o -i '.\{0,15\}multicanais.\{0,100\}' | head -2 || true
-          abrir 'Louvores' audiolivre
+          abrir 'Louvores' audiolivre.sala
       - name: Publicar
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create central-voz-11 Minha-Central.apk skill.json central.json --target "$GITHUB_SHA" --prerelease --title "Minha Central • Fire TV" --notes "Atalhos locais para as edições de voz. A integração Alexa exige configurar a skill e a conta AWS. Abertura em segundo plano depende do sistema."
+        run: gh release create central-sala-1 Central-Sala.apk skill.json central.json --target "$GITHUB_SHA" --prerelease --title "Central Sala • Fire TV" --notes "Atalhos locais para as edições de voz. A integração Alexa exige configurar a skill e a conta AWS. Abertura em segundo plano depende do sistema."
