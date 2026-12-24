@@ -61,3 +61,22 @@ print(s[a:b])
 import re
 fav=re.sub(r'(invoke-interface \{[^}]+, (v\d+)\}, Landroid/content/SharedPreferences;->getBoolean)',r'if-nez p1, :voz_default\n    const/4 \2, 0x1\n    :voz_default\n    \1',s[a:b])
 main.write_text(s[:a]+fav+s[b:])
+
+s=main.read_text()
+parent=re.search(r'^\.super (\S+)',s,re.M).group(1)
+s,n=re.subn(r'(invoke-super \{p0, p1\}, [^\n]*->onCreate\(Landroid/os/Bundle;\)V)',r'\1\n    const/4 v0, 0x0\n    invoke-static {p0, v0}, Lbr/app/radio/Espaco;->check(Landroid/app/Activity;Z)V',s,count=1)
+assert n==1
+sig='dispatchKeyEvent(Landroid/view/KeyEvent;)Z'
+hook='''
+    invoke-static {p0, p1}, Lbr/app/radio/Espaco;->menu(Landroid/app/Activity;Landroid/view/KeyEvent;)Z
+    move-result v0
+    if-eqz v0, :normal_menu
+    return v0
+    :normal_menu
+'''
+if re.search(r'^\.method .*dispatchKeyEvent\(',s,re.M):
+    s,n=re.subn(r'(\.method [^\n]*dispatchKeyEvent\(Landroid/view/KeyEvent;\)Z\s+\.locals )(\d+)',lambda m:m[1]+str(max(1,int(m[2])))+hook,s)
+    assert n==1
+else:
+    s+='\n.method public '+sig+'\n    .locals 1\n'+hook+'    invoke-super {p0, p1}, '+parent+'->'+sig+'\n    move-result v0\n    return v0\n.end method\n'
+main.write_text(s)

@@ -1,8 +1,8 @@
 name: Voz
 on:
   push:
-    branches: [fire-voz]
-    paths: [".github/workflows/fire-voz.yml","Voice.java","voice.py"]
+    branches: [espaco-450]
+    paths: [".github/workflows/fire-voz.yml","Voice.java","voice.py","Espaco.java"]
 permissions:
   contents: write
 jobs:
@@ -21,15 +21,15 @@ jobs:
           java -jar /tmp/apktool.jar b orig -o unsigned.apk
           mkdir -p build dex
           J="$ANDROID_HOME/platforms/android-35/android.jar"
-          javac --release 8 -cp "$J" -d build Voice.java
-          d8 --lib "$J" --min-api 22 --output dex build/br/app/radio/Voice.class
+          javac --release 8 -cp "$J" -d build Voice.java Espaco.java
+          d8 --lib "$J" --min-api 22 --output dex build/br/app/radio/*.class
           mv dex/classes.dex dex/classes3.dex
           zip -j unsigned.apk dex/classes3.dex
           zipalign -f 4 unsigned.apk ready.apk
           keytool -genkeypair -keystore /tmp/test.jks -alias radio -storepass android -keypass android -keyalg RSA -validity 8000 -dname CN=Radio
-          apksigner sign --ks /tmp/test.jks --ks-pass pass:android --out Radio-Voz.apk ready.apk
-          apksigner verify --verbose Radio-Voz.apk
-          aapt dump badging Radio-Voz.apk | head -10
+          apksigner sign --ks /tmp/test.jks --ks-pass pass:android --out Radio-Voz-450.apk ready.apk
+          apksigner verify --verbose Radio-Voz-450.apk
+          aapt dump badging Radio-Voz-450.apk | head -10
       - name: Testar
         run: |
           sudo chgrp "$(id -gn)" /dev/kvm
@@ -57,7 +57,7 @@ jobs:
           adb shell input keyevent 82
           adb shell wm size 1920x1080
           adb shell wm density 240
-          adb install Radio-Voz.apk
+          adb install Radio-Voz-450.apk
           adb shell am start -W -a android.media.action.MEDIA_PLAY_FROM_SEARCH -n br.app.radio.voz/br.app.radio.Voice --es query Portal
           sleep 9
           adb logcat -d -s RadioVoz AndroidRuntime | tail -35
@@ -74,7 +74,12 @@ jobs:
           adb shell dumpsys media_session | grep description
           adb shell dumpsys media_session | grep description | grep '107 FM'
           adb shell dumpsys window | grep mCurrentFocus | grep radio
+          adb logcat -d -s EspacoTV | grep 'meta=40'
+          adb shell input keyevent --longpress 82
+          sleep 2
+          adb shell uiautomator dump /sdcard/menu.xml
+          adb exec-out cat /sdcard/menu.xml | grep -o 'Armazenamento'
       - name: Publicar
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create radio-voz-1 Radio-Voz.apk --target "$GITHUB_SHA" --prerelease --title "Rádio Voz • Fire TV" --notes "Edição de teste. Comandos de mídia e busca por estação via Android. Reconhecimento de fala e abertura por nome dependem da Amazon."
+        run: gh release create radio-voz-450 Radio-Voz-450.apk --target "$GITHUB_SHA" --prerelease --title "Rádio Voz • Fire TV" --notes "Edição de teste. Comandos de mídia e busca por estação via Android. Reconhecimento de fala e abertura por nome dependem da Amazon."
