@@ -1,0 +1,85 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "minha central",
+      "intents": [
+        {
+          "name": "Radio",
+          "samples": [
+            "tocar a rádio {termo}",
+            "abrir a rádio {termo}",
+            "sintonizar {termo}",
+            "rádio {termo}"
+          ],
+          "slots": [
+            {
+              "name": "termo",
+              "type": "AMAZON.SearchQuery"
+            }
+          ]
+        },
+        {
+          "name": "Jogo",
+          "samples": [
+            "abrir o jogo do {termo}",
+            "buscar o jogo do {termo}",
+            "jogo do {termo}",
+            "onde assistir o jogo do {termo}"
+          ],
+          "slots": [
+            {
+              "name": "termo",
+              "type": "AMAZON.SearchQuery"
+            }
+          ]
+        },
+        {
+          "name": "Programa",
+          "samples": [
+            "abrir o programa {termo}",
+            "procurar o programa {termo}",
+            "programa {termo}"
+          ],
+          "slots": [
+            {
+              "name": "termo",
+              "type": "AMAZON.SearchQuery"
+            }
+          ]
+        },
+        {
+          "name": "Video",
+          "samples": [
+            "buscar no youtube {termo}",
+            "abrir no youtube {termo}",
+            "procurar no youtube {termo}",
+            "youtube {termo}",
+            "buscar a música {termo}"
+          ],
+          "slots": [
+            {
+              "name": "termo",
+              "type": "AMAZON.SearchQuery"
+            }
+          ]
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        }
+      ]
+    }
+  }
+}

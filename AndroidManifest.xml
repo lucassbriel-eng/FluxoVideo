@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.app.centralvoz" android:versionCode="1" android:versionName="1.0">
+<uses-sdk android:minSdkVersion="24" android:targetSdkVersion="33"/>
+<uses-permission android:name="android.permission.INTERNET"/>
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+<uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+<queries><package android:name="br.app.radio.voz"/><package android:name="br.navegador.voz"/><package android:name="br.com.audiolivre.tv6h"/></queries>
+<application android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="false" android:label="Minha Central" android:icon="@drawable/icon" android:banner="@drawable/icon">
+<activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:screenOrientation="landscape">
+<intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+<service android:name=".Link" android:exported="false"/>
+</application></manifest>

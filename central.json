@@ -1,0 +1,173 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Parameters": {
+    "SkillId": {
+      "Type": "String",
+      "AllowedPattern": "amzn1[.]ask[.]skill[.][a-zA-Z0-9-]+"
+    },
+    "Secret": {
+      "Type": "String",
+      "NoEcho": true,
+      "AllowedPattern": "[A-Za-z0-9_-]{24,80}"
+    }
+  },
+  "Resources": {
+    "Commands": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "pk",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "pk",
+            "KeyType": "HASH"
+          }
+        ],
+        "TimeToLiveSpecification": {
+          "AttributeName": "exp",
+          "Enabled": true
+        }
+      }
+    },
+    "Role": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "Commands",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:PutItem",
+                    "dynamodb:GetItem"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Commands",
+                      "Arn"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "Bridge": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Runtime": "python3.13",
+        "Handler": "index.handler",
+        "Timeout": 10,
+        "Role": {
+          "Fn::GetAtt": [
+            "Role",
+            "Arn"
+          ]
+        },
+        "Environment": {
+          "Variables": {
+            "TABLE": {
+              "Ref": "Commands"
+            },
+            "KEY": {
+              "Ref": "Secret"
+            },
+            "SKILL": {
+              "Ref": "SkillId"
+            }
+          }
+        },
+        "Code": {
+          "ZipFile": "import json,time,os,hmac,uuid\ndef reply(t,end=True):\n return dict(version=\"1.0\",response=dict(outputSpeech=dict(type=\"PlainText\",text=t),shouldEndSession=end))\ndef dispatch(e,table,env):\n now=int(time.time())\n if \"requestContext\" in e:\n  if not hmac.compare_digest(e.get(\"headers\",{}).get(\"authorization\",\"\").encode(),(\"Bearer \"+env[\"KEY\"]).encode()):return dict(statusCode=403,body=\"\")\n  item=table.get_item(Key={\"pk\":\"fire\"},ConsistentRead=True).get(\"Item\")\n  if item and now<int(item[\"exp\"]):\n   return dict(statusCode=200,headers={\"cache-control\":\"no-store\"},body=item[\"data\"])\n  return dict(statusCode=204,body=\"\")\n if e.get(\"context\",{}).get(\"System\",{}).get(\"application\",{}).get(\"applicationId\")!=env[\"SKILL\"]:raise ValueError()\n r=e[\"request\"]\n if r[\"type\"]==\"SessionEndedRequest\":return {\"version\":\"1.0\",\"response\":{}}\n i=r.get(\"intent\",{});n=i.get(\"name\",\"\")\n if n in (\"AMAZON.CancelIntent\",\"AMAZON.StopIntent\"):return reply(\"Até logo.\")\n q=i.get(\"slots\",{}).get(\"termo\",{}).get(\"value\",\"\").strip()\n if n not in (\"Radio\",\"Video\",\"Programa\",\"Jogo\") or not 0<len(q)<=180:return reply(\"Diga tocar a rádio Portal FM, abrir o jogo do Galo ou buscar no YouTube louvores.\",False)\n data=dict(id=str(uuid.uuid4()),kind=n.lower(),q=q,exp=now+60)\n table.put_item(Item={\"pk\":\"fire\",\"data\":json.dumps(data),\"exp\":now+60})\n return reply(\"Pedido enviado para a TV.\")\ndef handler(event,context):\n import boto3\n return dispatch(event,boto3.resource(\"dynamodb\").Table(os.environ[\"TABLE\"]),os.environ)"
+        }
+      }
+    },
+    "Endpoint": {
+      "Type": "AWS::Lambda::Url",
+      "Properties": {
+        "AuthType": "NONE",
+        "TargetFunctionArn": {
+          "Fn::GetAtt": [
+            "Bridge",
+            "Arn"
+          ]
+        }
+      }
+    },
+    "Amazon": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Ref": "Bridge"
+        },
+        "Principal": "alexa-appkit.amazon.com",
+        "EventSourceToken": {
+          "Ref": "SkillId"
+        }
+      }
+    },
+    "Read": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunctionUrl",
+        "FunctionName": {
+          "Ref": "Bridge"
+        },
+        "Principal": "*",
+        "FunctionUrlAuthType": "NONE"
+      }
+    },
+    "ReadUrl": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Ref": "Bridge"
+        },
+        "Principal": "*",
+        "InvokedViaFunctionUrl": true
+      }
+    }
+  },
+  "Outputs": {
+    "Endereco": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Endpoint",
+          "FunctionUrl"
+        ]
+      }
+    },
+    "ARN": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Bridge",
+          "Arn"
+        ]
+      }
+    }
+  }
+}
