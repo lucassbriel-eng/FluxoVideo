@@ -34,7 +34,7 @@ t=t.replace('    .end array-data',''.join('        '+c+'\n' for c in colors)+'  
 screen.write_text(t)
 
 xml=m.read_text().replace('<application ', '<uses-permission android:name="com.amazon.permission.media.session.voicecommandcontrol"/><application ',1).replace('</application>', '''<meta-data android:name="com.amazon.voice.supports_background_media_session" android:value="true"/>
-<activity android:exported="true" android:name="br.app.radio.Voice">
+<activity android:exported="true" android:name="br.app.radio.Voice" android:taskAffinity="" android:noHistory="true" android:excludeFromRecents="true">
 <intent-filter><action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
 </activity></application>''')
 m.write_text(xml)
