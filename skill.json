@@ -24,7 +24,9 @@
             "abrir o jogo do {termo}",
             "buscar o jogo do {termo}",
             "jogo do {termo}",
-            "onde assistir o jogo do {termo}"
+            "onde assistir o jogo do {termo}",
+            "abrir o jogo da {termo}",
+            "procurar o jogo do {termo}"
           ],
           "slots": [
             {
@@ -38,7 +40,11 @@
           "samples": [
             "abrir o programa {termo}",
             "procurar o programa {termo}",
-            "programa {termo}"
+            "programa {termo}",
+            "abrir o canal {termo}",
+            "assistir {termo}",
+            "buscar no navegador {termo}",
+            "abrir no navegador {termo}"
           ],
           "slots": [
             {

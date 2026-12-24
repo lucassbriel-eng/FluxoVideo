@@ -21,7 +21,7 @@ public class Main extends Activity{
  r.getChildAt(0).requestFocus();
  query=field("Digite ou dite o nome da estação, jogo, programa ou vídeo","");
  r=row();button(r,"Rádio",()->go("radio"));button(r,"Jogo",()->go("jogo"));button(r,"Programa",()->go("programa"));button(r,"YouTube",()->go("video"));
- label("Transmissões",20,0xffffffff);site=field("Site preferido • domínio opcional",p.getString("site",""));
+ label("Transmissões",20,0xffffffff);site=field("Multicanais • deixe vazio para pesquisar em vários sites",p.getString("site",""));
  button(row(),"Salvar site",()->{String s=site.getText().toString().trim().toLowerCase(java.util.Locale.ROOT).replaceFirst("^https?://","").split("/",-1)[0];if(!s.isEmpty()&&!s.matches("[a-z0-9.-]+[.][a-z]{2,}")){say("Confira o domínio");return;}p.edit().putString("site",s).apply();say("Preferência salva");});
  label("Conectar à Alexa",21,0xffffffff);label("Use os dados da sua instalação da skill. A conexão consulta a AWS enquanto estiver ligada.",14,0xffbed2df);
  host=field("Endereço HTTPS da função Lambda",p.getString("url",""));key=field("Código privado",p.getString("key",""));key.setInputType(129);
@@ -39,8 +39,8 @@ public class Main extends Activity{
  if(!kind.equals("jogo")&&!kind.equals("programa"))throw new IllegalArgumentException();
  String host=c.getSharedPreferences("local",0).getString("site","");
  if(kind.equals("jogo"))s=s.replaceAll("(?iu)\\bgalo\\b","Atlético Mineiro")+" jogo hoje onde assistir canal";
- else s+=" programa ao vivo onde assistir canal";
- return new Intent(Intent.ACTION_SEARCH).setPackage("br.navegador.voz").putExtra("query",host.isEmpty()?s:"site:"+host+" "+s);
+ else s+=" ao vivo programação canal";
+ return new Intent(Intent.ACTION_SEARCH).setPackage("br.navegador.voz").putExtra("query",host.isEmpty()?"Multicanais "+s:"site:"+host+" "+s);
  }
  protected void onResume(){super.onResume();shown=this;status.setText(Link.state);String q=p.getString("pending","");if(!q.isEmpty()){p.edit().remove("pending").apply();try{org.json.JSONObject j=new org.json.JSONObject(q);if(j.getLong("exp")>System.currentTimeMillis()/1000)open(j.getString("kind"),j.getString("q"));}catch(Exception e){}}}
  protected void onPause(){shown=null;super.onPause();}

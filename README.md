@@ -1,6 +1,6 @@
 # Minha Central para Fire OS
 
-Instale o APK e as três edições de voz do repositório. Os atalhos funcionam sem conta AWS. A sintonia usa a Rádio Voz. As buscas abrem resultados no Navegador Voz ou no YouTube modificado. Não há seleção automática de transmissão ou vídeo.
+Instale o APK e as três edições de voz do repositório. Os atalhos funcionam sem conta AWS. A sintonia usa a Rádio Voz. As buscas abrem resultados no Navegador Voz ou no YouTube modificado. Em jogos e TV, a busca inclui Multicanais. Para restringir a pesquisa, salve um domínio preferido. Não há seleção automática de transmissão ou vídeo.
 
 ## Alexa privada em português brasileiro
 1. No [console da Alexa](https://developer.amazon.com/alexa/console/ask), crie uma skill Custom privada pt-BR com infraestrutura própria e copie o Skill ID. Use a mesma conta Amazon do Fire Stick. Não publique a skill. Ela compartilha uma única TV entre os testadores.

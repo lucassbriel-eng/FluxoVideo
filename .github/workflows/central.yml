@@ -73,9 +73,12 @@ jobs:
           }
           abrir 'Portal FM' radio.voz
           adb shell dumpsys media_session | grep description | grep Portal
+          adb shell input keyevent 127
           abrir 'Jogo do Galo' navegador.voz
+          adb shell uiautomator dump /sdcard/browser.xml || true
+          adb exec-out cat /sdcard/browser.xml | grep -o -i '.\{0,15\}multicanais.\{0,100\}' | head -2 || true
           abrir 'Louvores' audiolivre
       - name: Publicar
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create central-voz-1 Minha-Central.apk skill.json central.json --target "$GITHUB_SHA" --prerelease --title "Minha Central • Fire TV" --notes "Atalhos locais para as edições de voz. A integração Alexa exige configurar a skill e a conta AWS. Abertura em segundo plano depende do sistema."
+        run: gh release create central-voz-11 Minha-Central.apk skill.json central.json --target "$GITHUB_SHA" --prerelease --title "Minha Central • Fire TV" --notes "Atalhos locais para as edições de voz. A integração Alexa exige configurar a skill e a conta AWS. Abertura em segundo plano depende do sistema."
