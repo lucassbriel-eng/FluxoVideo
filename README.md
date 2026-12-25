@@ -1,8 +1,10 @@
-# Aura 1.1 Beta
+# Aura 1.2 Beta
 
-[Baixar o APK para Android 10 ou posterior](https://github.com/lucassbriel-eng/FluxoVideo/raw/refs/heads/aura/Aura-1.1-beta.apk)
+[Baixar o APK para Android 10 ou posterior](https://github.com/lucassbriel-eng/FluxoVideo/raw/refs/heads/aura/Aura-1.2-beta.apk)
 
-[Código-fonte da versão 1.1](Aura-1.1-fonte.zip) · [Versão anterior](Aura-1.0-beta.apk)
+[Código-fonte da versão 1.2](Aura-1.2-fonte.zip) · [Versão anterior](Aura-1.1-beta.apk)
+
+O filtro agora trata dados aninhados e respostas de Shorts. Se um anúncio passar, tenta usar o botão de pular quando disponível. Testado com respostas simuladas, sem validação em aparelho Android.
 
 O modo rigoroso bloqueia pop-ups e redirecionamentos por scripts e pede confirmação ao abrir links externos. Alguns formulários e botões podem parar de funcionar. A proteção vale dentro do Aura.
 
@@ -12,4 +14,4 @@ Inclui [HaGeZi Multi Light](https://github.com/hagezi/dns-blocklists) sob GPL-3.
 
 SHA-256 do APK
 
-`d25838949b7948704be45581db44f82a0cfbc67068e97f7a2772e175eb0be470`
+`c53fb5b63ee0d1a44467c6f2500885ebb722a99cc4ea1fc8d7683378c438d332`
