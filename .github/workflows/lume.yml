@@ -1,0 +1,19 @@
+name: Verificar Lume
+on:
+  push:
+    branches: [lume-1.1]
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          echo "26a7a785cb83a203cc58bfe5ec5ed5a6cfce8deffff9e0e8b43b9aa00966b826  Lume-1.0-fonte.zip" | sha256sum -c -
+          unzip -q Lume-1.0-fonte.zip -d original
+          cd original
+          javac -d test src/Engine.java src/Dns.java tests/Verify.java
+          java -ea -cp test br.app.lumeguard.Verify
