@@ -42,7 +42,11 @@ public class Hub extends Activity {
   panel=new WebView(this);surface.addView(panel,new LinearLayout.LayoutParams(-1,0,1));
   WebSettings set=panel.getSettings();set.setJavaScriptEnabled(true);set.setAllowContentAccess(false);set.setAllowFileAccess(false);set.setBlockNetworkLoads(true);
   panel.addJavascriptInterface(new Local(),"Lume");
-  panel.setWebViewClient(new WebViewClient(){public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}});
+  panel.setWebViewClient(new WebViewClient(){
+   public void onPageFinished(WebView w,String url){
+    w.evaluateJavascript("!!(document.querySelector('main') && document.querySelector('main').innerText.includes('YouTube') && document.querySelectorAll('nav button').length===5)",ok->android.util.Log.i("LumePanel","ready="+ok));
+   }
+   public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}});
   try{String html=new Scanner(getAssets().open("home.html"),"UTF-8").useDelimiter("\\A").next();
    panel.loadDataWithBaseURL("https://lume.invalid/",html,"text/html","UTF-8",null);
   }catch(Exception e){say("Falha ao carregar o painel");}
@@ -97,6 +101,16 @@ public class Hub extends Activity {
      Intent ask=android.net.VpnService.prepare(this);
      if(ask!=null)startActivityForResult(ask,97);else startForegroundService(new Intent(this,Guard.class).setAction("wall"));
     }catch(Exception ex){say("Firewall indisponível");}}).show();return;
+  }
+  if(k.equals("alerts")){
+   boolean on=v.equals("1");db.p.edit().putBoolean("alerts",on).apply();
+   if(on&&Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},7);
+   refresh();return;
+  }
+  if(k.equals("schedule")){
+   if(!Guard.running||Guard.wall){say("Ative o DNS para programar a parada");return;}
+   new AlertDialog.Builder(this).setTitle("Desligar o DNS nesta sessão").setItems(new String[]{"Em 30 minutos","Em 1 hora","Em 2 horas","Em 8 horas","Cancelar agendamento"},(d,i)->{
+    startService(new Intent(this,Guard.class).setAction("schedule").putExtra("minutes",new int[]{30,60,120,480,0}[i]));}).show();return;
   }
   if(Options.handle(this,k))return;
   if(k.equals("vpn")){vpn();return;}

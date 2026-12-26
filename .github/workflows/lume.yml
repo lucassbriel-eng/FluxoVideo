@@ -63,7 +63,8 @@ jobs:
           adb logcat -b crash -d | head -40
           adb shell dumpsys window | grep mCurrentFocus | grep lumeguard
           adb shell uiautomator dump /sdcard/panel.xml
-          adb exec-out cat /sdcard/panel.xml | grep -o 'YouTube'
+          adb logcat -d -s LumePanel chromium AndroidRuntime | tail -50
+          adb logcat -d -s LumePanel | grep 'ready=true'
       - uses: actions/upload-artifact@v4
         with:
           name: Lume

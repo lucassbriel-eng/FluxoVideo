@@ -95,7 +95,7 @@ final class Store {
    o.put("queries",Guard.queries.get());
    o.put("wall",Guard.running&&Guard.wall);o.put("wallApps",p.getStringSet("wallApps",Collections.emptySet()).size());o.put("excluded",p.getStringSet("excluded",Collections.emptySet()).size());o.put("threats",threats.size());
    o.put("bets",gambling.size());
-   o.put("healthy",healthy());o.put("totals",Stats.report(c));
+   o.put("alerts",p.getBoolean("alerts",false));o.put("left",Math.max(0,(Guard.deadline-android.os.SystemClock.elapsedRealtime()+59999)/60000));o.put("healthy",healthy());o.put("totals",Stats.report(c));
    o.put("vpn",Guard.running);o.put("dnsCount",Guard.count.get());o.put("proReady",!proList.isEmpty());o.put("count",activeList().size());o.put("updated",p.getLong("updated",0));o.put("ready",ready);
   }catch(Exception ignored){}
   return o.toString();

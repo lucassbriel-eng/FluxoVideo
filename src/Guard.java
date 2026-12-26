@@ -18,9 +18,26 @@ public final class Guard extends VpnService {
  final Semaphore slots=new Semaphore(96);
  final Handler ui=new Handler(Looper.getMainLooper());
  Thread reader;
+ static volatile long deadline;
+ long alertTime=-600000;
+ void threat(){
+  if(!rules.p.getBoolean("alerts",false)||SystemClock.elapsedRealtime()-alertTime<600000)return;
+  alertTime=SystemClock.elapsedRealtime();
+  try{
+   NotificationManager nm=getSystemService(NotificationManager.class);
+   nm.createNotificationChannel(new NotificationChannel("threat","Ameaças bloqueadas",NotificationManager.IMPORTANCE_DEFAULT));
+   nm.notify(84,new Notification.Builder(this,"threat").setSmallIcon(android.R.drawable.ic_lock_lock)
+    .setContentTitle("Lume • domínio bloqueado").setContentText("Uma consulta coincidiu com a lista de ameaças.").setAutoCancel(true).build());
+  }catch(RuntimeException ignored){}
+ }
  static void refresh(){if(Hub.current!=null)Hub.current.refresh();}
  public int onStartCommand(Intent i,int flags,int id){
   if(i!=null&&"off".equals(i.getAction())){stopSelf();return START_NOT_STICKY;}
+  if(i!=null&&"schedule".equals(i.getAction())){
+   if(!running||wall){if(reader==null&&tunnel==null)stopSelf();return START_NOT_STICKY;}
+   int mins=i.getIntExtra("minutes",0);deadline=mins>0?SystemClock.elapsedRealtime()+mins*60000L:0;
+   refresh();return mins>0?START_NOT_STICKY:START_STICKY;
+  }
   if(reader!=null||tunnel!=null)return wall?START_NOT_STICKY:START_STICKY;
   try{
    wall=i!=null&&"wall".equals(i.getAction());
@@ -80,6 +97,7 @@ public final class Guard extends VpnService {
    StructPollfd[] fds={poll};byte[] packet=new byte[4096];
    ui.post(()->{if(!closing){running=true;refresh();}});
    while(!closing){
+    if(deadline>0&&SystemClock.elapsedRealtime()>=deadline){ui.post(this::stopSelf);return;}
     if(Os.poll(fds,1000)==0)continue;
     if((poll.revents&(OsConstants.POLLERR|OsConstants.POLLHUP|OsConstants.POLLNVAL))!=0)throw new IOException();
     if(closing)return;
@@ -89,7 +107,7 @@ public final class Guard extends VpnService {
     if(d==null)continue;
     queries.incrementAndGet();Store db=rules;
     if(!db.trusted(d.host)&&db.listed(d.host)){
-     count.incrementAndGet();Stats.block(this);send(out,d,d.error(3));continue;
+     count.incrementAndGet();Stats.block(this);if(db.on("safe")&&Engine.matches(db.threats,d.host))threat();send(out,d,d.error(3));continue;
     }
     if(!slots.tryAcquire()){send(out,d,null);continue;}
     try{
@@ -110,7 +128,7 @@ public final class Guard extends VpnService {
  }
  public void onRevoke(){ui.post(this::stopSelf);}
  public synchronized void onDestroy(){
-  closing=true;Stats.flush(this);ui.removeCallbacksAndMessages(null);running=false;wall=false;
+  closing=true;deadline=0;Stats.flush(this);ui.removeCallbacksAndMessages(null);running=false;wall=false;
   try{if(tunnel!=null)tunnel.close();}catch(IOException ignored){}
   stopForeground(STOP_FOREGROUND_REMOVE);refresh();super.onDestroy();
  }
