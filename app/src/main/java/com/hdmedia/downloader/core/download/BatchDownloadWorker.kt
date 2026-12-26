@@ -42,15 +42,30 @@ class BatchDownloadWorker(
 
         setForeground(createForegroundInfo("Iniciando ${taskIds.size} item(ns)...", 0, taskIds.size))
 
-        val cookieFile: File? = null
+
         // Limita a 2 downloads simultaneos para evitar bloqueio de rate limit e estouro de RAM
-        val semaphore = Semaphore(2)
+
         var finishedCount = 0
 
         val jobs = taskIds.map { taskId ->
             async(Dispatchers.IO) {
                 semaphore.withPermit {
-                    processSingleTask(taskId, cookieFile, forceH264)
+                    val target = DownloadQueueStore.getTask(taskId) ?: return@withPermit
+                    if (target.status == DownloadStatus.COMPLETED || target.status == DownloadStatus.FAILED) return@withPermit
+                    var session: File? = null
+                    try {
+                        if (target.mediaType != MediaType.PHOTO)
+                            session = com.hdmedia.downloader.core.browser.Session.forPost(applicationContext, target.url)
+                        processSingleTask(taskId, session, forceH264)
+                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                        throw cancel
+                    } catch (error: Exception) {
+                        DownloadQueueStore.updateTask(taskId, DownloadStatus.FAILED, 0f,
+                            "Falha ao processar. Confira a conexão, o espaço e as permissões.")
+                    } finally {
+                        session?.delete()
+                        File(applicationContext.cacheDir,"dl_$taskId").deleteRecursively()
+                    }
                     synchronized(this@BatchDownloadWorker) {
                         finishedCount++
                     }
@@ -144,7 +159,7 @@ class BatchDownloadWorker(
             }
             workDir.deleteRecursively()
 
-            if (saved > 0) {
+            if (saved == files.size) {
                 DownloadQueueStore.updateTask(
                     id = taskId,
                     status = DownloadStatus.COMPLETED,
@@ -158,7 +173,7 @@ class BatchDownloadWorker(
                     status = DownloadStatus.FAILED,
                     progress = 0f,
                     statusMessage = "Falha ao salvar no MediaStore",
-                    errorMessage = "Nenhum arquivo pode ser movido para a galeria."
+                    errorMessage = "Somente $saved de ${files.size} arquivos foram salvos. Confira o espaço livre."
                 )
             }
         }.onFailure { err ->
@@ -168,7 +183,7 @@ class BatchDownloadWorker(
                 status = DownloadStatus.FAILED,
                 progress = 0f,
                 statusMessage = "Erro no processamento",
-                errorMessage = err.message ?: "Falha na extracao"
+                errorMessage = if (err is IllegalStateException) err.message else "Confira o link, a autorização de acesso e o extrator."
             )
         }
     }
@@ -187,22 +202,26 @@ class BatchDownloadWorker(
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(
-                NOTIFICATION_ID,
+                id.hashCode() or 1,
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             )
         } else {
-            ForegroundInfo(NOTIFICATION_ID, notification)
+            ForegroundInfo(id.hashCode() or 1, notification)
         }
     }
 
     companion object {
         const val KEY_TASK_IDS = "task_ids"
         const val KEY_FORCE_H264 = "force_h264"
-        private const val NOTIFICATION_ID = 4201
+        private val semaphore = Semaphore(2)
 
         fun enqueueTasks(context: Context, taskIds: List<String>, forceH264: Boolean) {
             if (taskIds.isEmpty()) return
+            if (taskIds.size > 80) {
+                taskIds.chunked(80).forEach { enqueueTasks(context,it,forceH264) }
+                return
+            }
             val data = Data.Builder()
                 .putStringArray(KEY_TASK_IDS, taskIds.toTypedArray())
                 .putBoolean(KEY_FORCE_H264, forceH264)

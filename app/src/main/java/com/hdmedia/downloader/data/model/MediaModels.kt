@@ -15,11 +15,12 @@ enum class Platform(val displayName: String) {
 
     companion object {
         fun detect(url: String): Platform {
-            val lower = url.lowercase()
+            val host = runCatching { java.net.URI(url).host?.lowercase() }.getOrNull() ?: return GENERIC
+            fun matches(domain: String) = host == domain || host.endsWith(".$domain")
             return when {
-                "instagram.com" in lower || "cdninstagram.com" in lower || "fbcdn.net" in lower -> INSTAGRAM
-                "tiktok.com" in lower -> TIKTOK
-                "twitter.com" in lower || "x.com" in lower || "twimg.com" in lower -> TWITTER
+                matches("instagram.com") || matches("cdninstagram.com") || matches("fbcdn.net") -> INSTAGRAM
+                matches("tiktok.com") -> TIKTOK
+                matches("twitter.com") || matches("x.com") || matches("twimg.com") -> TWITTER
                 else -> GENERIC
             }
         }

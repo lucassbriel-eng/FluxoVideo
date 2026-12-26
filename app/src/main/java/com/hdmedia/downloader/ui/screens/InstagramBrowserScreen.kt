@@ -1,6 +1,11 @@
 package com.hdmedia.downloader.ui.screens
 
 import android.annotation.SuppressLint
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.hdmedia.downloader.core.browser.Session
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material3.Switch
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -53,10 +58,23 @@ fun InstagramBrowserScreen(
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var autoScrollActive by remember { mutableStateOf(false) }
 
+    var allow by remember { mutableStateOf(Session.enabled(context)) }
+    fun capture() {
+        val view = webViewRef ?: return
+        if (!Session.instagram(view.url)) return
+        view.evaluateJavascript(InstagramBatchBridge.CAPTURE_SCRIPT) { json ->
+            if (Session.instagram(view.url) && json != null && json.startsWith("["))
+                InstagramBatchBridge(onItemsCaptured).sendBatch(json)
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { webViewRef?.stopLoading(); webViewRef?.destroy() }
+    }
+
     // Loop de auto-scroll + captura continua para coletar perfis e grades longas
     LaunchedEffect(autoScrollActive, webViewRef) {
         while (autoScrollActive && webViewRef != null) {
-            webViewRef?.evaluateJavascript(InstagramBatchBridge.CAPTURE_SCRIPT, null)
+            capture()
             delay(1100)
             webViewRef?.evaluateJavascript(InstagramBatchBridge.AUTO_SCROLL_SCRIPT, null)
             delay(1400)
@@ -70,7 +88,7 @@ fun InstagramBrowserScreen(
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxWidth().horizontalScroll(rememberScrollState())
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -84,7 +102,7 @@ fun InstagramBrowserScreen(
 
                 OutlinedButton(
                     onClick = {
-                        webViewRef?.evaluateJavascript(InstagramBatchBridge.CAPTURE_SCRIPT, null)
+                        capture()
                     }
                 ) {
                     Text("Capturar")
@@ -102,9 +120,10 @@ fun InstagramBrowserScreen(
 
                 Button(
                     onClick = {
+                        autoScrollActive = false
                         onOpenBatchSheet()
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
                 ) {
                     BadgedBox(
                         badge = {
@@ -120,17 +139,25 @@ fun InstagramBrowserScreen(
             }
         }
 
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("Usar minha sessão nos downloads do Instagram", modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall)
+            Switch(checked = allow, onCheckedChange = { allow = it; Session.allow(context,it) })
+        }
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 WebView(ctx).apply {
                     val cookieManager = CookieManager.getInstance()
                     cookieManager.setAcceptCookie(true)
-                    cookieManager.setAcceptThirdPartyCookies(this, true)
+                    cookieManager.setAcceptThirdPartyCookies(this, false)
 
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
-                    settings.databaseEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     settings.cacheMode = WebSettings.LOAD_DEFAULT
                     settings.mediaPlaybackRequiresUserGesture = false
                     settings.useWideViewPort = true
@@ -138,12 +165,9 @@ fun InstagramBrowserScreen(
                     settings.userAgentString =
                         "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
-                    addJavascriptInterface(
-                        InstagramBatchBridge(onItemsCaptured = onItemsCaptured),
-                        InstagramBatchBridge.BRIDGE_NAME
-                    )
-
                     webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean =
+                            request.isForMainFrame && !Session.instagram(request.url.toString())
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
                             CookieManager.getInstance().flush()

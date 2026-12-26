@@ -15,7 +15,7 @@ object YtDlpEngine {
     private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm", "mov")
     private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "avif")
 
-    fun ensureInitialized(context: Context) {
+    @Synchronized fun ensureInitialized(context: Context) {
         if (!HDDownloaderApp.isEngineReady) {
             YoutubeDL.getInstance().init(context)
             FFmpeg.getInstance().init(context)
@@ -27,7 +27,7 @@ object YtDlpEngine {
         ensureInitialized(context)
         val status = YoutubeDL.getInstance().updateYoutubeDL(
             context,
-            YoutubeDL.UpdateChannel.NIGHTLY
+            YoutubeDL.UpdateChannel.STABLE
         )
         "Extrator atualizado: ${status?.name ?: "OK"}"
     }
@@ -87,92 +87,53 @@ object YtDlpEngine {
         }
 
         val verifiedFiles = mutableListOf<File>()
-        val isSingleItem = downloadedFiles.size == 1
-
         for (file in downloadedFiles) {
-            val ext = file.extension.lowercase()
-            when {
-                ext in IMAGE_EXTENSIONS -> verifiedFiles.add(file)
-                ext in VIDEO_EXTENSIONS -> {
-                    val inspection = inspectMp4(file)
-                    if (!inspection.hasVideo) {
-                        if (isSingleItem) {
-                            onProgress(0.5f, "Faixa de video ausente; tentando fallback H.264")
-                            val repaired = downloadWithH264Recode(
-                                url = url,
-                                workDir = workDir,
-                                cookieFile = cookieFile,
-                                processId = "${processId}_fix",
-                                onProgress = onProgress
-                            )
-                            return@runCatching repaired
-                        } else {
-                            error("O arquivo ${file.name} foi baixado sem faixa de video.")
-                        }
-                    }
-
-                    if (forceH264Compat && !inspection.isH264) {
-                        onProgress(0.88f, "Codec ${inspection.videoMime} detectado; convertendo para H.264")
-                        if (isSingleItem) {
-                            val repaired = downloadWithH264Recode(
-                                url = url,
-                                workDir = workDir,
-                                cookieFile = cookieFile,
-                                processId = "${processId}_h264",
-                                onProgress = onProgress
-                            )
-                            return@runCatching repaired
-                        }
-                    }
+            when (file.extension.lowercase()) {
+                in IMAGE_EXTENSIONS -> {
+                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+                    check(bounds.outWidth > 0 && bounds.outHeight > 0) { "Imagem inválida" }
                     verifiedFiles.add(file)
+                }
+                in VIDEO_EXTENSIONS -> {
+                    val before = inspectMp4(file)
+                    val convert = !before.hasVideo || (forceH264Compat && !before.isH264)
+                    val out = if (convert) {
+                        onProgress(0.90f, "Convertendo para H.264")
+                        transcode(context,file)
+                    } else file
+                    val after = if (convert) inspectMp4(out) else before
+                    check(after.hasVideo && after.width > 0 && after.height > 0 &&
+                        (!forceH264Compat || after.isH264) && (!before.hasAudio || after.hasAudio)) {
+                        "Vídeo incompatível ou incompleto. Confira o formato de origem."
+                    }
+                    verifiedFiles.add(out)
                 }
             }
         }
-
-        if (verifiedFiles.isEmpty()) {
-            error("Nenhum arquivo de foto ou video valido encontrado apos o download.")
-        }
-
+        check(verifiedFiles.isNotEmpty()) { "O link não retornou mídia compatível." }
         verifiedFiles
     }
 
-    private fun downloadWithH264Recode(
-        url: String,
-        workDir: File,
-        cookieFile: File?,
-        processId: String,
-        onProgress: (Float, String) -> Unit
-    ): List<File> {
-        val retryDir = File(workDir, "h264_retry").apply {
-            if (exists()) deleteRecursively()
-            mkdirs()
+    fun transcode(context: Context, source: File): File {
+        val bin = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
+        val packages = File(context.noBackupFilesDir,"youtubedl-android/packages")
+        val target = File(source.parentFile, source.nameWithoutExtension + "_avc.mp4")
+        val pb = ProcessBuilder(bin.absolutePath, "-nostdin", "-loglevel","error", "-y", "-i",source.path,
+            "-map","0:v:0","-map","0:a:0?", "-vf","scale=trunc(iw/2)*2:trunc(ih/2)*2",
+            "-c:v","libx264","-threads","2","-preset","veryfast","-pix_fmt","yuv420p","-crf","20",
+            "-c:a","aac","-b:a","192k","-movflags","+faststart",target.path)
+        pb.environment()["LD_LIBRARY_PATH"] = listOf("python","ffmpeg").joinToString(":") {
+            File(packages,"$it/usr/lib").path
         }
-        val outputTemplate = "${retryDir.absolutePath}/%(playlist_index|01)s_%(id)s.%(ext)s"
-        val request = buildBaseRequest(url, outputTemplate, cookieFile).apply {
-            addOption("--recode-video", "mp4")
-            addOption(
-                "--postprocessor-args",
-                "VideoConvertor+ffmpeg:-c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart"
-            )
-        }
-
-        YoutubeDL.getInstance().execute(request, processId) { progress, _, line ->
-            val pct = (progress / 100f).coerceIn(0f, 1f)
-            val msg = if ("VideoConvertor" in line) "Re-encodando para H.264 compativel" else "Rebaixando ${progress.toInt()}%"
-            onProgress(pct, msg)
-        }
-
-        val files = retryDir.listFiles()
-            ?.filter { it.isFile && it.length() > 0 && it.extension.lowercase() in (VIDEO_EXTENSIONS + IMAGE_EXTENSIONS) }
-            ?.sortedBy { it.name }
-            .orEmpty()
-
-        if (files.isEmpty()) error("Falha na conversao para H.264 compativel.")
-        val firstVideo = files.firstOrNull { it.extension.lowercase() in VIDEO_EXTENSIONS }
-        if (firstVideo != null && !inspectMp4(firstVideo).hasVideo) {
-            error("Arquivo convertido ainda nao possui faixa de video valida.")
-        }
-        return files
+        val proc = pb.redirectErrorStream(true).start()
+        try {
+            proc.inputStream.bufferedReader().useLines { lines -> lines.forEach { _ -> } }
+            check(proc.waitFor() == 0 && target.length() > 0) {
+                "Falha na conversão H.264. Tente a opção de formato original."
+            }
+            return target
+        } finally { proc.destroy() }
     }
 
     private fun buildBaseRequest(
@@ -185,10 +146,10 @@ object YtDlpEngine {
             // 1440p -> 1080p -> maior disponivel abaixo de 1080p.
             // Prefere H.264 (avc1) + AAC (m4a) para evitar tela preta.
             addOption("-S", "res:1440,vcodec:h264,acodec:m4a,ext:mp4:m4a")
-            addOption("-f", "bv*+ba/b")
+            addOption("-f", "bv*+ba/b/bv")
             addOption("--merge-output-format", "mp4")
             addOption("--yes-playlist")
-            addOption("--ignore-errors")
+            addOption("--abort-on-error")
             addOption("--no-mtime")
             addOption("--retries", "3")
             addOption("--fragment-retries", "5")

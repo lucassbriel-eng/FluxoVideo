@@ -1,6 +1,8 @@
 package com.hdmedia.downloader.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -78,7 +80,7 @@ fun BatchSelectionSheet(
                 fontWeight = FontWeight.Bold
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BatchFilter.entries.forEach { option ->
                     FilterChip(
                         selected = filter == option,
@@ -88,7 +90,7 @@ fun BatchSelectionSheet(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { onSelectAll(true) }) { Text("Marcar todos") }
                 OutlinedButton(onClick = { onSelectAll(false) }) { Text("Desmarcar") }
                 OutlinedButton(onClick = onClearAll) { Text("Limpar") }
@@ -106,7 +108,7 @@ fun BatchSelectionSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 360.dp)
+                        .weight(1f, fill = false)
                 ) {
                     items(filteredItems, key = { it.id }) { item ->
                         Row(
@@ -132,7 +134,7 @@ fun BatchSelectionSheet(
                                     fontWeight = FontWeight.Medium
                                 )
                                 Text(
-                                    text = item.url,
+                                    text = item.url.substringBefore("?"),
                                     style = MaterialTheme.typography.bodySmall,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,

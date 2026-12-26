@@ -19,4 +19,75 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle --console=plain assembleDebug
+      - name: Criar vídeo vertical de teste com faixa de silêncio
+        run: |
+          if ! command -v ffmpeg; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
+          mkdir -p app/src/androidTest/assets
+          ffmpeg -loglevel error -f lavfi -i testsrc2=size=180x320:rate=10 -f lavfi -i anullsrc=r=44100:cl=stereo -t 1 -c:v mpeg4 -c:a aac app/src/androidTest/assets/pattern.mp4
+      - name: Compilar e validar assinatura
+        run: |
+          gradle --console=plain :app:assembleRelease :app:assembleReleaseAndroidTest
+          mkdir dist
+          cp app/build/outputs/apk/release/app-release.apk dist/HD-Media-Downloader-1.0.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/*.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/*.apk | grep -E 'package:|native-code|sdkVersion'
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+      - name: Validar no Android 11
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          image="system-images;android-30;default;x86_64"
+          sdkmanager "$image" "emulator" >/dev/null
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd -n hdtest -k "$image" --device pixel --force <<< no
+          if [ ! -f "$ANDROID_AVD_HOME/hdtest.ini" ]; then
+            ini="$(find "$HOME" -type f -name hdtest.ini -print -quit)"
+            test -n "$ini"
+            export ANDROID_AVD_HOME="$(dirname "$ini")"
+          fi
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd hdtest -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader_indirect -camera-back none > /tmp/emu.log 2>&1 &
+          timeout 90 adb wait-for-device || { tail /tmp/emu.log; exit 1; }
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell input keyevent 82
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb install dist/*.apk
+          adb install -t app/build/outputs/apk/androidTest/release/*.apk
+          pkg=com.hdmedia.downloader
+          adb shell am instrument -w "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/tests.txt
+          adb logcat -b crash -d | head -45
+          adb logcat -d -s HDDownloaderApp | tail -25
+          grep -F 'OK (3 tests)' /tmp/tests.txt
+          adb shell am start -W -n "$pkg/.MainActivity" -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT https://www.instagram.com/p/exemplo/
+          sleep 7
+          adb shell uiautomator dump /sdcard/screen.xml
+          adb exec-out cat /sdcard/screen.xml > /tmp/hd.xml
+          grep -o 'text="[^"]*"' /tmp/hd.xml | head -35 || true
+          grep -q 'Baixar HD' /tmp/hd.xml
+          grep -q 'instagram.com/p/exemplo' /tmp/hd.xml
+          adb shell dumpsys window | grep mCurrentFocus | grep "$pkg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hd-media
+          path: dist/
+          if-no-files-found: error
+  publicar:
+    needs: android
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: hd-media
+      - name: Publicar APK de teste
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          gh release create hd-media-1.0 HD-Media-Downloader-1.0.apk SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "HD Media Downloader 1.0 • Android" --notes "Android 8+, assinatura de teste. Use apenas com conteúdo próprio ou autorizado. O acesso depende da plataforma, da sessão e do formato disponível. Testes offline no emulador Android 11."

@@ -18,6 +18,7 @@
         android:allowBackup="false"
         android:extractNativeLibs="true"
         android:label="@string/app_name"
+        android:icon="@drawable/ic_hd"
         android:supportsRtl="true"
         android:theme="@style/Theme.HDMediaDownloader"
         android:usesCleartextTraffic="false">

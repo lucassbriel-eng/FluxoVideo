@@ -1,6 +1,6 @@
 package com.hdmedia.downloader.core.browser
 
-import android.webkit.JavascriptInterface
+
 import com.hdmedia.downloader.data.model.CapturedMediaItem
 import com.hdmedia.downloader.data.model.MediaType
 import com.hdmedia.downloader.data.model.Platform
@@ -9,7 +9,6 @@ import org.json.JSONArray
 class InstagramBatchBridge(
     private val onItemsCaptured: (List<CapturedMediaItem>) -> Unit
 ) {
-    @JavascriptInterface
     fun sendBatch(jsonArrayString: String) {
         val items = mutableListOf<CapturedMediaItem>()
         runCatching {
@@ -18,6 +17,8 @@ class InstagramBatchBridge(
                 val obj = array.getJSONObject(i)
                 val url = obj.getString("url")
                 val typeStr = obj.optString("type", "video_page")
+                if (url.length > 4096 || !url.startsWith("https://") || Platform.detect(url) != Platform.INSTAGRAM) continue
+                if (typeStr != "image" && !Session.instagram(url)) continue
                 val width = obj.optInt("width", 0)
                 val height = obj.optInt("height", 0)
                 val label = obj.optString("label", "")
@@ -40,7 +41,7 @@ class InstagramBatchBridge(
     }
 
     companion object {
-        const val BRIDGE_NAME = "AndroidBatchBridge"
+
 
         /**
          * Captura:
@@ -123,8 +124,7 @@ class InstagramBatchBridge(
                 }
               });
 
-              window.AndroidBatchBridge.sendBatch(JSON.stringify(results));
-              return results.length;
+              return results.slice(0, 200);
             })();
         """.trimIndent()
 

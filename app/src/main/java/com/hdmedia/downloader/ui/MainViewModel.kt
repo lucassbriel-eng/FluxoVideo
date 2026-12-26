@@ -45,11 +45,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         DownloadQueueStore.setForceH264Compat(enabled)
     }
 
-    fun enqueueFromLinkInput() {
-        val raw = _urlInput.value.trim()
-        if (!raw.startsWith("http://") && !raw.startsWith("https://")) {
-            _statusBanner.value = "Cole um link valido iniciando com http:// ou https://"
-            return
+    fun enqueueFromLinkInput(): Boolean {
+        val raw = Regex("""https://[^\s<>"']+""").find(_urlInput.value)?.value?.trimEnd('.',',',')').orEmpty()
+        val valid = runCatching {
+            val uri = java.net.URI(raw)
+            raw.length <= 4096 && uri.host != null && uri.rawUserInfo == null && uri.port in listOf(-1,443)
+        }.getOrDefault(false)
+        if (!valid) {
+            _statusBanner.value = "Cole um link HTTPS válido."
+            return false
         }
 
         val isDirectImage = raw.substringBefore("?").lowercase().let {
@@ -74,13 +78,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             _statusBanner.value = "Esse link ja esta ativo na fila."
         }
+        return addedIds.isNotEmpty()
     }
 
     fun addCapturedBatch(newItems: List<CapturedMediaItem>) {
         _capturedItems.update { existing ->
             val seen = existing.map { it.url }.toSet()
             val fresh = newItems.filter { it.url !in seen }
-            existing + fresh
+            (existing + fresh).distinctBy { it.url }.take(500)
         }
         _statusBanner.value = "${_capturedItems.value.size} item(ns) no lote capturado"
     }

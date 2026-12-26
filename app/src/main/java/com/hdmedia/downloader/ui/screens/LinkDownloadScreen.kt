@@ -71,7 +71,7 @@ fun LinkDownloadScreen(
 
         if (detected != null) {
             Text(
-                text = "Plataforma detectada: ${detected.displayName}",
+                text = "Fonte · ${detected.displayName}",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -111,13 +111,13 @@ fun LinkDownloadScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Regras de Qualidade Ativas",
+                    text = "Qualidade automática",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
-                Text("Videos: 1440p (se original) -> 1080p -> maior disponivel abaixo de 1080p")
-                Text("Fotos: 3840p -> 2880p -> 1440p -> maior resolucao original")
-                Text("Suporte: Posts, Carrosseis, Reels, Stories, Destaques inteiros, TikTok e X")
+                Text("Vídeos em até 1440p, conforme a fonte. Também funciona com vídeos verticais.")
+                Text("Fotos na maior resolução disponível, sem ampliar a imagem.")
+                Text("Para selecionar várias fotos do Instagram, abra o Navegador e toque em Capturar.")
             }
         }
 
@@ -133,12 +133,12 @@ fun LinkDownloadScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Blindagem H.264 (anti tela preta)",
+                        text = "Compatibilidade H.264",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Converte automaticamente se vier em AV1/VP9 ou codec incompativel",
+                        text = "Converte vídeos incompatíveis. Pode consumir mais tempo e bateria.",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -165,7 +165,7 @@ fun LinkDownloadScreen(
         }
 
         Text(
-            text = "Dica: para Stories, Destaques inteiros e perfis privados do Instagram, faca login uma vez na aba Navegador. Os cookies sao exportados automaticamente.",
+            text = "Baixe apenas conteúdo próprio ou autorizado. Alguns links exigem login e a opção de usar a sessão no Navegador.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
         )

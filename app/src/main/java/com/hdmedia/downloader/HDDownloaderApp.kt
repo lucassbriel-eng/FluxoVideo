@@ -18,6 +18,8 @@ class HDDownloaderApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.hdmedia.downloader.core.download.DownloadQueueStore.init(this)
+        cacheDir.listFiles()?.filter { it.name.startsWith("ig_session_") }?.forEach { it.delete() }
         createNotificationChannel()
         initExtractors()
     }
@@ -25,8 +27,7 @@ class HDDownloaderApp : Application() {
     private fun initExtractors() {
         appScope.launch {
             runCatching {
-                YoutubeDL.getInstance().init(this@HDDownloaderApp)
-                FFmpeg.getInstance().init(this@HDDownloaderApp)
+                com.hdmedia.downloader.core.download.YtDlpEngine.ensureInitialized(this@HDDownloaderApp)
                 isEngineReady = true
             }.onFailure { error ->
                 Log.e("HDDownloaderApp", "Falha ao inicializar YoutubeDL/FFmpeg", error)

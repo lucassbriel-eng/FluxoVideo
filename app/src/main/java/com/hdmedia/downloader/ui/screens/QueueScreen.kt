@@ -101,7 +101,7 @@ fun QueueScreen(
                         }
 
                         Text(
-                            text = task.url,
+                            text = task.url.substringBefore("?"),
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis

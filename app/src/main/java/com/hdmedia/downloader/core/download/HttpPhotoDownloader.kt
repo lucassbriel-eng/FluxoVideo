@@ -19,6 +19,7 @@ object HttpPhotoDownloader {
     private val client = OkHttpClient.Builder()
         .connectTimeout(25, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
+        .followSslRedirects(false)
         .followRedirects(true)
         .build()
 
@@ -38,7 +39,7 @@ object HttpPhotoDownloader {
             listOf(rawUrl)
         }
 
-        val tempFile = File(context.cacheDir, "photo_${System.currentTimeMillis()}.tmp")
+        val tempFile = File.createTempFile("photo_",".tmp",context.cacheDir)
         var downloaded = false
         var detectedMime = "image/jpeg"
 
@@ -68,7 +69,7 @@ object HttpPhotoDownloader {
                     tempFile.outputStream().use { out ->
                         body.byteStream().copyTo(out, bufferSize = 64 * 1024)
                     }
-                    if (tempFile.length() > 1024) {
+                    if (tempFile.length() > 0) {
                         detectedMime = contentType.substringBefore(";").ifBlank { "image/jpeg" }
                         downloaded = true
                     }
@@ -80,9 +81,12 @@ object HttpPhotoDownloader {
                 error("Nao foi possivel baixar a imagem em alta resolucao.")
             }
 
-            val ext = extensionFromMime(detectedMime)
+
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(tempFile.absolutePath, bounds)
+            check(bounds.outWidth > 0 && bounds.outHeight > 0) { "O endereço não devolveu uma imagem válida." }
+            detectedMime = bounds.outMimeType ?: error("Imagem não reconhecida")
+            val ext = extensionFromMime(detectedMime)
             val resLabel = if (bounds.outWidth > 0 && bounds.outHeight > 0) {
                 "${bounds.outWidth}x${bounds.outHeight}"
             } else {
@@ -102,6 +106,7 @@ object HttpPhotoDownloader {
 
     private fun extensionFromMime(mime: String): String {
         return when (mime.lowercase()) {
+            "image/gif" -> "gif"
             "image/png" -> "png"
             "image/webp" -> "webp"
             "image/avif" -> "avif"

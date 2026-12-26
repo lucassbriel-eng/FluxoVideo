@@ -38,6 +38,7 @@ import com.hdmedia.downloader.ui.theme.HDMediaDownloaderTheme
 
 class MainActivity : ComponentActivity() {
 
+    private var shared by mutableIntStateOf(0)
     private val viewModel: MainViewModel by viewModels()
 
     private val requestNotificationPermission = registerForActivityResult(
@@ -51,11 +52,15 @@ class MainActivity : ComponentActivity() {
             requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
 
-        handleShareIntent(intent)
+        if (Build.VERSION.SDK_INT <= 28) {
+            requestNotificationPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+        if (savedInstanceState == null) handleShareIntent(intent)
 
         setContent {
             HDMediaDownloaderTheme {
                 var currentTab by rememberSaveable { mutableIntStateOf(0) }
+                LaunchedEffect(shared) { if (shared > 0) currentTab = 0 }
                 val snackbarHostState = remember { SnackbarHostState() }
 
                 val urlInput by viewModel.urlInput.collectAsState()
@@ -107,8 +112,7 @@ class MainActivity : ComponentActivity() {
                                 onUrlChange = viewModel::updateUrlInput,
                                 onToggleH264 = viewModel::toggleH264Compat,
                                 onDownloadClick = {
-                                    viewModel.enqueueFromLinkInput()
-                                    currentTab = 2
+                                    if (viewModel.enqueueFromLinkInput()) currentTab = 2
                                 },
                                 onUpdateExtractorClick = viewModel::updateYtDlp
                             )
@@ -155,6 +159,7 @@ class MainActivity : ComponentActivity() {
             val match = urlRegex.find(sharedText)?.value
             if (!match.isNullOrBlank()) {
                 viewModel.updateUrlInput(match)
+                shared++
             }
         }
     }
