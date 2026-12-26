@@ -1,19 +1,54 @@
-name: Verificar Lume
+name: Lume Android
 on:
   push:
     branches: [lume-1.1]
 permissions:
   contents: read
 jobs:
-  baseline:
+  apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: |
-          echo "26a7a785cb83a203cc58bfe5ec5ed5a6cfce8deffff9e0e8b43b9aa00966b826  Lume-1.0-fonte.zip" | sha256sum -c -
-          unzip -q Lume-1.0-fonte.zip -d original
-          cd original
-          javac -d test src/Engine.java src/Dns.java tests/Verify.java
-          java -ea -cp test br.app.lumeguard.Verify
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compilar e testar DNS
+        run: |
+          bash prepare.sh
+          export KEYSTORE="$RUNNER_TEMP/lume.jks" KSPASS="$(openssl rand -hex 20)"
+          keytool -genkeypair -alias lume -keystore "$KEYSTORE" -storepass:env KSPASS -keypass:env KSPASS -keyalg RSA -validity 3650 -dname CN=LumeBeta
+          bash build.sh
+          rm "$KEYSTORE"
+          sha256sum Lume-1.1-beta.apk > SHA256SUMS.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Lume-1.1-beta.apk | head -3
+      - name: Painel e player com dados simulados
+        run: |
+          python3 -m pip install playwright
+          export CHROMIUM="$(which google-chrome)"
+          python3 tests/browser.py
+          python3 tests/youtube.py
+          python3 tests/redirects.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lume
+          path: |
+            Lume-1.1-beta.apk
+            SHA256SUMS.txt
+  publicar:
+    needs: apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Lume
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          gh release create lume-v1.1-beta Lume-1.1-beta.apk SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Lume 1.1 beta • Android" --notes "Instala em paralelo. DNS UDP IPv4 e IPv6, perfis, estatísticas, diagnóstico, backup e YouTube interno. Sem proxy HTTPS. Assinatura de teste. Testes simulados, validação física pendente."
