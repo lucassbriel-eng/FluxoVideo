@@ -1,5 +1,6 @@
 package com.hdmedia.downloader.core.download
 
+import com.hdmedia.downloader.data.model.MediaType
 import com.hdmedia.downloader.data.model.DownloadStatus
 import com.hdmedia.downloader.data.model.DownloadTask
 import kotlinx.coroutines.flow.MutableStateFlow
