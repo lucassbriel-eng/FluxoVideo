@@ -1,0 +1,108 @@
+name: Rádio Voz 2
+on:
+  push:
+    branches: [radio-voz-2]
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Catálogo e build
+        run: |
+          javac -d tests Verify.java src/main/java/br/app/radiocel/Catalog.java
+          java -ea -cp tests br.app.radiocel.Verify
+          gradle --console=plain assembleDebug
+          cp build/outputs/apk/debug/*.apk Radio-Voz-2.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose Radio-Voz-2.apk
+          sha256sum Radio-Voz-2.apk > SHA256SUMS.txt
+      - name: Instalação e controle em Android 11
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          image="system-images;android-30;default;x86_64"
+          sdkmanager "$image" "emulator" >/dev/null
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd -n radio -k "$image" --device pixel --force <<< no
+          if [ ! -f "$ANDROID_AVD_HOME/radio.ini" ]; then
+            ini="$(find "$HOME" -type f -name radio.ini -print -quit)"
+            test -n "$ini"
+            export ANDROID_AVD_HOME="$(dirname "$ini")"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -w radio
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd radio -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader_indirect -camera-back none > /tmp/emu.log 2>&1 &
+          pid=$!
+
+          timeout 90 adb wait-for-device || { tail /tmp/emu.log; exit 1; }
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell input keyevent 82
+          adb shell wm size 1920x1080
+          adb shell wm density 240
+          adb install Radio-Voz-2.apk
+          pkg=br.app.radiovoz.tv2
+          activity="$pkg/br.app.radiocel.Home"
+          adb shell am start -W -n "$activity"
+          sleep 6
+          adb logcat -b crash -d | head -40
+          adb shell dumpsys window | grep mCurrentFocus | grep radiovoz
+          screen(){
+            sleep 2
+            adb shell uiautomator dump /sdcard/ui.xml
+            adb exec-out cat /sdcard/ui.xml > /tmp/ui.xml
+            grep -o 'text="[^"]*"' /tmp/ui.xml | head -35 || true
+            grep -o "$1" /tmp/ui.xml
+          }
+          screen 'Portal FM'
+          adb shell input keyevent 20
+          adb shell input keyevent --longpress 23
+          adb shell input keyevent 22
+          screen 'Favoritas'
+          adb shell run-as "$pkg" cat shared_prefs/tv.xml | grep 'star:itatiaia'
+          adb shell input keyevent 82
+          screen 'Temporizador'
+          adb shell input keyevent 4
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell am start -W -n "$activity" -a android.media.action.MEDIA_PLAY_FROM_SEARCH --es query evangelica
+          screen '107 FM'
+          adb shell am start -W -n "$activity" -a android.media.action.MEDIA_PLAY_FROM_SEARCH --es query Corinto
+          screen 'Portal FM'
+          adb shell dumpsys media_session | grep radiovoz | head -8
+          adb logcat -b crash -d | head -35
+          adb shell dumpsys window | grep mCurrentFocus | grep radiovoz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: radio2
+          path: |
+            Radio-Voz-2.apk
+            SHA256SUMS.txt
+  publish:
+    needs: apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: radio2
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          gh release create radio-voz-2 Radio-Voz-2.apk SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Rádio Voz 2 • Fire TV" --notes "30 estações, URLs pessoais, favoritos por ID, temporizador e reconexão. Assinatura de teste, instalação em paralelo. Sinais ao vivo e Alexa dependem da rede e do dispositivo."

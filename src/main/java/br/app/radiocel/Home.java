@@ -1,91 +1,220 @@
 package br.app.radiocel;
-import android.app.*;
+import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.*;
-import android.os.*;
 import android.graphics.*;
-import android.graphics.drawable.*;
+import android.graphics.drawable.GradientDrawable;
+import android.os.*;
+import android.text.*;
 import android.view.*;
 import android.widget.*;
-import android.text.*;
 import androidx.media3.common.*;
-import androidx.media3.session.*;
 import androidx.media3.session.MediaController;
+import androidx.media3.session.SessionToken;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.util.*;
+import org.json.*;
+
 public class Home extends Activity {
- static final int ink=0xff100f1b,light=0xfffaf9ff,muted=0xffb4afc9,lilac=0xffb9acff,panel=0xff211f32;
- SharedPreferences p;LinearLayout tabs,list,hero;TextView play,title,location,state,clock;EditText search;ScrollView scroll;
- MediaController player;ListenableFuture<MediaController> future;int tab,current;boolean compact;
- int dp(int d){return Math.round(d*getResources().getDisplayMetrics().density);}
- GradientDrawable box(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
+ static final int PAPER=0xfffbfaff, MUTED=0xffc1bed6, MINT=0xff88f7cf, INK=0xff131226, LILAC=0xffc8baff;
+ SharedPreferences prefs;
+ final Handler handler=new Handler(Looper.getMainLooper());
+ final List<Integer> visible=new ArrayList<>();
+ String[] filters={"Todas","Favoritas","Minas Gerais","Evangélicas","Notícias e esportes","Música","Minhas rádios"};
+ int tab,selected,current,pending=-1;
+ String query="",lastSignal="";
+ long lastInput;
+ boolean paused=true;
+ TextView station,frequency,signal,track,subtitle,filter,clock,buttons,empty,screen;
+ LinearLayout list;
+ FrameLayout root;
+ MediaController player;ListenableFuture<MediaController> link;
+ int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+ GradientDrawable box(int c,int r){GradientDrawable g=new GradientDrawable();g.setColor(c);g.setCornerRadius(dp(r));return g;}
+ LinearLayout layout(boolean vertical){
+  LinearLayout l=new LinearLayout(this);l.setOrientation(vertical?1:0);l.setGravity(Gravity.CENTER_VERTICAL);return l;
+ }
  TextView text(String s,int size,int color,boolean bold){
-  TextView t=new TextView(this);t.setText(s);t.setTextColor(color);t.setTextSize(size);t.setTypeface(Typeface.create(bold?"sans-serif-medium":"sans-serif",0));t.setGravity(17);t.setSingleLine(true);t.setEllipsize(TextUtils.TruncateAt.END);return t;
+  TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setGravity(Gravity.CENTER_VERTICAL);
+  t.setTypeface(Typeface.create(bold?"sans-serif-medium":"sans-serif",0));t.setSingleLine(true);t.setEllipsize(TextUtils.TruncateAt.END);return t;
  }
- LinearLayout line(boolean col){LinearLayout l=new LinearLayout(this);l.setOrientation(col?1:0);l.setGravity(16);return l;}
- void flex(LinearLayout l,View v){l.addView(v,new LinearLayout.LayoutParams(0,-2,1));}
- TextView action(String s,int size,String label,Runnable r){
-  TextView v=text(s,size,light,true);v.setContentDescription(label);v.setMinHeight(dp(48));v.setOnClickListener(x->r.run());return v;
- }
- void timer(){
-  String[] opts={"15 minutos","30 minutos","45 minutos","1 hora","Desativar"};
-  new AlertDialog.Builder(this).setTitle("Desligar em").setItems(opts,(d,i)->{if(Air.active!=null){Air.active.timer(new int[]{15,30,45,60,0}[i]);time();}}).show();
- }
- void time(){long left=Air.end-SystemClock.elapsedRealtime();clock.setText(left>0?"◷  "+((left+59999)/60000)+" min":"◷  Timer");}
- Runnable tick=new Runnable(){public void run(){time();clock.postDelayed(this,2000);}};
+ void flex(LinearLayout row,View v){row.addView(v,new LinearLayout.LayoutParams(0,-1,1));}
+ void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
+ Catalog.Station at(int i){return Catalog.stations.get(i);}
+ boolean fav(int i){return prefs.getBoolean("star:"+at(i).id,at(i).id.equals("portal"));}
+ int focus(){return visible.isEmpty()?-1:visible.get(selected);}
  public void onCreate(Bundle b){
-  super.onCreate(b);p=getSharedPreferences("radio",0);current=0;tab=0;
-  compact=getResources().getConfiguration().screenHeightDp<600;
-  LinearLayout root=line(true);root.setFitsSystemWindows(true);root.setBackgroundColor(ink);root.setGravity(Gravity.TOP);setContentView(root);
-  LinearLayout frame=line(true);frame.setPadding(dp(16),dp(4),dp(16),0);root.addView(frame,-1,-1);
-  LinearLayout bar=line(false);bar.addView(new ImageView(this){{setImageResource(R.drawable.radio);}},dp(36),dp(36));
-  TextView logo=text("Rádio +",25,light,true);logo.setGravity(16);flex(bar,logo);
-  clock=action("◷  Timer",14,"Temporizador",this::timer);clock.setTextColor(lilac);bar.addView(clock,dp(90),dp(48));frame.addView(bar);
-  hero=line(true);hero.setPadding(dp(14),dp(compact?4:15),dp(14),dp(compact?4:12));
-  GradientDrawable grad=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff6947c3,0xff422a89,0xff28204c});grad.setCornerRadius(dp(24));hero.setBackground(grad);
-  LinearLayout head=line(false);LinearLayout info=line(true);
-  state=text("PRONTA PARA OUVIR",11,0xffe1dbff,true);state.setLetterSpacing(.08f);title=text("",compact?19:26,light,true);location=text("",13,0xffe0d9ff,false);
-  for(TextView v:new TextView[]{state,title,location}){v.setGravity(16);info.addView(v,-1,-2);}flex(head,info);
-  View wave=new View(this){
-   Paint paint=new Paint(3);
-   protected void onDraw(Canvas c){paint.setStrokeWidth(dp(3));paint.setStrokeCap(Paint.Cap.ROUND);boolean on=player!=null&&player.isPlaying();double phase=on?SystemClock.uptimeMillis()/180.:0;
-    for(int i=0;i<15;i++){float x=(i+.5f)*getWidth()/15f,y=getHeight()/2f,h=(float)(y*(.08+.79*Math.abs(Math.sin(i*.8+phase)*Math.sin(i*.22))));paint.setColor(i%3==0?0xff99f5dd:0xffd5caff);c.drawLine(x,y-h,x,y+h,paint);}if(on)postInvalidateDelayed(70);}
-  };wave.setTag("wave");head.addView(wave,dp(72),dp(54));
-  LinearLayout buttons=line(false);TextView prev=action("❮",22,"Estação anterior",()->step(-1)),next=action("❯",22,"Próxima estação",()->step(1));
-  play=action("▶  Ouvir",16,"Ouvir ou pausar",()->{if(player==null)return;if(player.getPlayWhenReady()&&player.getPlayerError()==null)player.pause();else tune(current);});
-  play.setBackground(box(light,30));play.setTextColor(ink);
-  flex(buttons,prev);buttons.addView(play,dp(126),dp(48));flex(buttons,next);
-  if(compact&&getResources().getConfiguration().screenWidthDp>550){hero.setOrientation(0);flex(hero,head);hero.addView(buttons,dp(250),-2);}
-  else{hero.addView(head);buttons.setPadding(0,dp(compact?3:13),0,0);hero.addView(buttons);}
-  frame.addView(hero);
-  tabs=line(false);frame.addView(tabs,-1,dp(58));
-  search=new EditText(this);search.setContentDescription("Pesquisar");search.setHint("Buscar rádio, cidade ou frequência");search.setSingleLine(true);search.setTextSize(14);search.setTextColor(light);search.setHintTextColor(muted);search.setPadding(dp(16),0,dp(12),0);search.setBackground(box(panel,15));frame.addView(search,-1,dp(46));
-  scroll=new ScrollView(this);list=line(true);list.setPadding(0,dp(6),0,dp(20));scroll.addView(list);frame.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-  search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){}public void afterTextChanged(Editable e){rows();scroll.scrollTo(0,0);}});
-  filters();render();
-  future=new MediaController.Builder(this,new SessionToken(this,new ComponentName(this,Air.class))).buildAsync();
-  future.addListener(()->{try{if(isDestroyed())return;player=future.get();player.addListener(new Player.Listener(){public void onEvents(Player x,Player.Events e){render();}});render();}catch(Exception e){state.setText("FALHA AO INICIAR");}},this::runOnUiThread);
+  super.onCreate(b);prefs=getSharedPreferences("tv",0);Air.load(this);
+  current=Math.max(0,Catalog.index(prefs.getString("last","portal")));
+  root=new FrameLayout(this);root.setBackgroundColor(0xff0e0d1c);setContentView(root);
+  LinearLayout page=layout(true);page.setPadding(dp(36),dp(18),dp(36),dp(16));root.addView(page,-1,-1);
+  LinearLayout bar=layout(false);ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.radio);bar.addView(logo,dp(40),dp(40));
+  flex(bar,text("  Rádio Voz",22,PAPER,true));clock=text("",16,MUTED,false);bar.addView(clock);page.addView(bar,-1,dp(48));
+  LinearLayout split=layout(false);split.setPadding(0,dp(12),0,dp(12));page.addView(split,new LinearLayout.LayoutParams(-1,0,1));
+  LinearLayout hero=layout(true);hero.setGravity(Gravity.CENTER_VERTICAL);hero.setPadding(dp(22),dp(12),dp(18),dp(12));
+  GradientDrawable ink=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff583ca4,0xff302665,0xff211d40});ink.setCornerRadius(dp(24));hero.setBackground(ink);
+  split.addView(hero,new LinearLayout.LayoutParams(0,-1,.95f));split.addView(new View(this),dp(28),1);
+  signal=text("",14,MINT,true);signal.setLetterSpacing(.06f);hero.addView(signal,-1,dp(36));
+  frequency=text("",42,PAPER,true);hero.addView(frequency,-1,dp(65));
+  station=text("",26,PAPER,true);hero.addView(station,-1,dp(42));
+  subtitle=text("",16,0xffdfdcfa,false);hero.addView(subtitle,-1,dp(30));
+  track=text("",14,MINT,false);hero.addView(track,-1,dp(35));
+  buttons=text("",16,INK,true);buttons.setBackground(box(0xffe4dcff,24));buttons.setGravity(Gravity.CENTER);hero.addView(buttons,dp(190),dp(46));
+  LinearLayout right=layout(true);flex(split,right);
+  filter=text("",18,LILAC,true);right.addView(filter,-1,dp(44));
+  list=layout(true);right.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+  page.addView(text("↑ ↓  Escolher      ◀ ▶  Categoria      OK  Ouvir      Segure OK  Favoritar      ☰  Menu",14,MUTED,false),-1,dp(32));
+  screen=text("",22,0xffaaa6c4,true);screen.setGravity(17);screen.setBackgroundColor(0xff050509);root.addView(screen,-1,-1);screen.setVisibility(8);
+  rebuild(current);render();handle(getIntent());
+  link=new MediaController.Builder(this,new SessionToken(this,new ComponentName(this,Air.class))).buildAsync();
+  link.addListener(()->{if(isDestroyed()||isFinishing())return;try{
+   player=link.get();player.addListener(new Player.Listener(){public void onEvents(Player p,Player.Events e){render();}});
+   if(pending>=0){int n=pending;pending=-1;tune(n);}else render();
+  }catch(Exception e){signal.setText("FALHA AO INICIAR");}},this::runOnUiThread);
  }
- protected void onResume(){super.onResume();tick.run();}
- protected void onPause(){clock.removeCallbacks(tick);super.onPause();}
- protected void onDestroy(){MediaController.releaseFuture(future);super.onDestroy();}
+ void handle(Intent i){
+  if(i==null||!("android.media.action.MEDIA_PLAY_FROM_SEARCH".equals(i.getAction())||Intent.ACTION_SEARCH.equals(i.getAction())))return;
+  String q=i.getStringExtra("query");int id=Catalog.match(q);
+  tab=0;query="";if(id>=0){rebuild(id);tune(id);}
+  else{query=Catalog.norm(q==null?"":q);rebuild(-1);toast("Selecione a estação pelo controle");}
+ }
+ public void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);handle(i);}
+ void rebuild(int target){
+  visible.clear();
+  for(int j=0;j<Catalog.stations.size();j++){
+   Catalog.Station s=at(j);
+   if(tab==1&&!fav(j)||tab==2&&!s.city.endsWith("MG")||tab>=3&&!filters[tab].equals(s.group))continue;
+   if(!Catalog.norm(s.name+" "+s.city+" "+s.freq+" "+s.aliases).contains(query))continue;
+   visible.add(j);
+  }
+  selected=Math.max(0,visible.indexOf(target));drawRows();
+ }
+ void drawRows(){
+  list.removeAllViews();int count=visible.size();
+  filter.setText("‹   "+(query.isEmpty()?filters[tab]:query)+"   ›      "+(count==0?0:selected+1)+" / "+count);
+  if(count==0){list.addView(text(tab==1?"Segure OK em uma estação para salvar.":tab==6?"Abra Menu para adicionar uma rádio.":"Nenhuma rádio encontrada.",15,MUTED,false));return;}
+  int start=Math.max(0,Math.min(selected-2,count-6));
+  for(int i=start;i<Math.min(start+6,count);i++){
+   int n=visible.get(i);boolean on=i==selected;Catalog.Station s=at(n);
+   LinearLayout row=layout(false);row.setPadding(dp(14),0,dp(12),0);row.setBackground(box(on?0xffe4ddff:n==current?0xff292441:0xff18182c,13));
+   TextView freq=text(s.freq.isEmpty()?"Web":s.freq,16,on?0xff55359f:LILAC,true);row.addView(freq,dp(65),-1);
+   LinearLayout names=layout(true);names.addView(text(s.name,16,on?INK:PAPER,true));names.addView(text(s.city,12,on?0xff534e66:MUTED,false));flex(row,names);
+   row.addView(text((n==current?"●  ":"")+(fav(n)?"♥":""),17,on?0xff603baa:MINT,true));
+   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,0,1);lp.bottomMargin=dp(5);list.addView(row,lp);
+  }
+  for(int i=count;i<6;i++)list.addView(new View(this),new LinearLayout.LayoutParams(-1,0,1));
+ }
  void render(){
-  int old=current;if(player!=null&&player.getMediaItemCount()>0)current=player.getCurrentMediaItemIndex();
-  String[] a=Air.all[current];title.setText(a[0]);location.setText(a[1]+" FM   •   "+a[2]);
-  boolean error=player!=null&&player.getPlayerError()!=null,on=player!=null&&player.isPlaying(),busy=player!=null&&player.getPlayWhenReady()&&!error;
-  state.setText(error?"SINAL INDISPONÍVEL":on?"●  AO VIVO":busy?"CONECTANDO…":"RÁDIO VIA INTERNET");state.setTextColor(on?0xff9ff9d4:0xffdfd6ff);play.setText(error?"Tentar de novo":busy?"Ⅱ   Pausar":"▶   Ouvir");hero.findViewWithTag("wave").invalidate();if(old!=current)rows();
+  int before=current;
+  if(player!=null&&player.getCurrentMediaItem()!=null){
+   int id=Catalog.index(player.getCurrentMediaItem().mediaId);if(id>=0)current=id;
+  }
+  if(before!=current)drawRows();
+  Catalog.Station s=at(current);frequency.setText(s.freq.isEmpty()?"Web":s.freq+" FM");station.setText(s.name);subtitle.setText(s.city);
+  Air svc=Air.active;boolean error=player!=null&&player.getPlayerError()!=null,playing=player!=null&&player.isPlaying();
+  boolean trying=svc!=null&&svc.retrying;
+  paused=player==null||!player.getPlayWhenReady()||(error&&!trying);
+  String state=playing?"●  AO VIVO":trying?"RECONECTANDO "+svc.attempts+"/4":error?"SINAL INDISPONÍVEL":!paused?"CONECTANDO…":"PRONTA PARA OUVIR";
+  signal.setText(state);buttons.setText(error&&!trying?"↻  Tentar outra vez":paused?"▶  Ouvir":"Ⅱ  Pausar");
+  CharSequence title=player==null?null:player.getMediaMetadata().title;
+  track.setText(playing&&title!=null&&!title.toString().equals(s.name)?title:s.group);
+  if(playing)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
  }
- void tune(int id){if(player==null)return;player.seekToDefaultPosition(id);player.prepare();player.play();}
- String key(String s){return java.text.Normalizer.normalize(s.toLowerCase(Locale.ROOT),java.text.Normalizer.Form.NFD).replaceAll("\\p{M}","").replace('.',',');}
- boolean visible(int i){return (tab==0||tab==1&&i>=12&&i<19||tab==2&&p.getBoolean("f"+i,i==0))&&key(Air.all[i][0]+" "+Air.all[i][1]+" "+Air.all[i][2]).contains(key(search.getText().toString().trim()));}
- void step(int n){for(int j=1;j<=Air.all.length;j++){int i=(current+n*j+Air.all.length)%Air.all.length;if(visible(i)){tune(i);return;}}}
- void filters(){
-  tabs.removeAllViews();for(int j=0;j<3;j++){int i=j;String s=new String[]{"Todas","Evangélicas","Favoritas"}[i];TextView t=action(s,14,s,()->{tab=i;search.setText("");filters();scroll.scrollTo(0,0);});t.setTextColor(tab==j?ink:muted);if(tab==j)t.setBackground(box(lilac,22));t.setMinHeight(dp(40));flex(tabs,t);}rows();
+ void tune(int i){
+  if(i<0)return;
+  if(player==null){pending=i;return;}
+  if(Air.active!=null)Air.active.cancel();
+  player.seekToDefaultPosition(i);player.prepare();player.play();
  }
- void rows(){
-  list.removeAllViews();for(int j=0;j<Air.all.length;j++){if(!visible(j))continue;int id=j;String[] a=Air.all[id];LinearLayout r=line(false);r.setPadding(dp(9),dp(9),dp(2),dp(9));r.setBackground(box(id==current?0xff342b57:ink,17));r.setOnClickListener(v->tune(id));
-   int color=new int[]{0xffb8acff,0xff91e5db,0xffffc79a,0xfff8acca,0xff92cbff}[j%5];TextView freq=text(a[1],15,color,true);freq.setBackground(box(0x22ffffff& (color&0xffffff|0x22_000000),14));r.addView(freq,dp(56),dp(51));
-   LinearLayout labels=line(true);labels.setPadding(dp(12),0,0,0);TextView name=text(a[0],16,light,true),place=text(a[2],13,muted,false);name.setGravity(16);place.setGravity(16);labels.addView(name,-1,-2);labels.addView(place,-1,-2);flex(r,labels);
-   boolean saved=p.getBoolean("f"+id,id==0);TextView heart=action(saved?"♥":"♡",24,(saved?"Remover dos favoritos ":"Favoritar ")+a[0],()->{p.edit().putBoolean("f"+id,!saved).apply();rows();});heart.setTextColor(saved?0xffff94bb:muted);r.addView(heart,dp(49),dp(49));list.addView(r);
-  }if(list.getChildCount()==0)list.addView(text(tab==2?"Toque no coração para salvar uma rádio.":"Nenhuma estação encontrada.",14,muted,false),-1,dp(90));
+ void toggle(){if(player==null){pending=current;return;}if(paused)tune(current);else player.pause();}
+ void step(int sign){
+  if(visible.isEmpty())return;
+  int n=visible.indexOf(current);selected=n<0?0:(n+sign+visible.size())%visible.size();drawRows();tune(focus());
  }
+ void star(){
+  int i=focus();if(i<0)return;boolean add=!fav(i);
+  prefs.edit().putBoolean("star:"+at(i).id,add).apply();rebuild(i);toast(add?"Favorita salva":"Removida das favoritas");
+ }
+ void menu(){
+  new AlertDialog.Builder(this).setTitle("Rádio Voz 2").setItems(new String[]{"Buscar rádio ou cidade","Categorias","Adicionar ou remover favorito","Temporizador","Adicionar rádio por link HTTPS","Remover rádio pessoal","Protetor de tela","Diagnóstico","Parar e sair"},(d,i)->{
+   switch(i){
+    case 0:EditText e=new EditText(this);e.setSingleLine();e.setHint("Nome, cidade ou frequência");
+     new AlertDialog.Builder(this).setTitle("Buscar").setView(e).setPositiveButton("Buscar",(a,n)->{tab=0;query=Catalog.norm(e.getText().toString());rebuild(-1);}).setNegativeButton("Cancelar",null).show();break;
+    case 1:new AlertDialog.Builder(this).setTitle("Categorias").setItems(filters,(a,n)->{tab=n;query="";rebuild(current);}).show();break;
+    case 2:star();break;
+    case 3:new AlertDialog.Builder(this).setTitle("Pausar em").setItems(new String[]{"15 minutos","30 minutos","45 minutos","1 hora","2 horas","Desativar"},(a,n)->{if(Air.active!=null)Air.active.timer(new int[]{15,30,45,60,120,0}[n]);}).show();break;
+    case 4:custom();break;
+    case 5:remove();break;
+    case 6:new AlertDialog.Builder(this).setTitle("Escurecer durante a reprodução").setItems(new String[]{"Após 2 minutos","Após 5 minutos","Após 15 minutos","Desativar"},(a,n)->prefs.edit().putInt("dim",new int[]{2,5,15,0}[n]).apply()).show();break;
+    case 7:diagnose();break;
+    case 8:if(player!=null)player.stop();if(Air.active!=null){Air.active.cancel();Air.active.timer(0);Air.active.player.pause();Air.active.stopSelf();}finish();break;
+   }
+  }).show();
+ }
+ void diagnose(){
+  String error=player!=null&&player.getPlayerError()!=null?player.getPlayerError().getErrorCodeName():"Nenhum erro informado";
+  new AlertDialog.Builder(this).setTitle(at(current).name).setMessage(signal.getText()+"\n"+error+"\nTentativas: "+(Air.active==null?0:Air.active.attempts)+"/4\nEspaço livre: "+getCacheDir().getUsableSpace()/1048576+" MiB\nSem cache de áudio em disco.")
+   .setNegativeButton("Fechar",null).setPositiveButton("Reconectar",(d,i)->tune(current)).show();
+ }
+ void custom(){
+  LinearLayout l=layout(true);l.setPadding(dp(22),0,dp(22),0);
+  EditText name=new EditText(this),url=new EditText(this);name.setHint("Nome da rádio");url.setHint("https://… endereço direto de áudio");name.setSingleLine();url.setSingleLine();l.addView(name);l.addView(url);
+  new AlertDialog.Builder(this).setTitle("Rádio pessoal").setView(l).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,n)->{
+   String label=name.getText().toString().trim(),u=Catalog.cleanURL(url.getText().toString());
+   if(label.isEmpty()||label.length()>48||u==null||Catalog.stations.size()>=130||Air.active==null){toast("Confira nome, link HTTPS e limite de 100 rádios pessoais");return;}
+   Catalog.Station s=new Catalog.Station(UUID.randomUUID().toString(),label,"","Rádio pela internet","Minhas rádios",u,"");
+   Catalog.stations.add(s);Air.active.player.addMediaItem(Air.item(s));save();tab=6;query="";rebuild(Catalog.stations.size()-1);
+  }).show();
+ }
+ void remove(){
+  int i=focus();if(i<0||!at(i).group.equals("Minhas rádios")){toast("Selecione uma rádio pessoal primeiro");return;}
+  String id=at(i).id;
+  new AlertDialog.Builder(this).setTitle("Remover "+at(i).name+"?").setNegativeButton("Cancelar",null).setPositiveButton("Remover",(d,n)->{
+   if(Air.active==null||!id.equals(at(i).id))return;
+   if(i==current){Air.active.player.pause();Air.active.player.seekToDefaultPosition(0);current=0;}else if(current>i)current--;
+   Catalog.stations.remove(i);Air.active.player.removeMediaItem(i);prefs.edit().remove("star:"+id).apply();save();rebuild(current);render();
+  }).show();
+ }
+ void save(){
+  JSONArray data=new JSONArray();
+  for(Catalog.Station s:Catalog.stations)if(s.group.equals("Minhas rádios"))data.put(new JSONArray().put(s.id).put(s.name).put(s.url));
+  prefs.edit().putString("extra",data.toString()).apply();
+ }
+ boolean held,consume;
+ @Override public boolean dispatchKeyEvent(KeyEvent e){
+  int k=e.getKeyCode();boolean down=e.getAction()==0;
+  lastInput=SystemClock.elapsedRealtime();
+  if(screen.getVisibility()==0&&down){screen.setVisibility(8);consume=true;}
+  if(consume){if(!down)consume=false;return true;}
+  if(k==23||k==66){
+   if(down){if(e.getRepeatCount()==0)held=false;else if(!held){held=true;star();}}
+   else if(!held&&!e.isCanceled()){if(focus()==current){toggle();}else tune(focus());}
+   return true;
+  }
+  if(k==82||k==19||k==20||k==21||k==22||k==85||k==87||k==88){
+   if(!down)return true;
+   if(k==19||k==20){if(!visible.isEmpty()){selected=(selected+(k==19?-1:1)+visible.size())%visible.size();drawRows();}}
+   else if(e.getRepeatCount()==0){
+    if(k==82)menu();else if(k==85)toggle();else if(k==87||k==88)step(k==87?1:-1);
+    else{tab=(tab+(k==21?-1:1)+filters.length)%filters.length;query="";rebuild(current);}
+   }return true;
+  }
+  return super.dispatchKeyEvent(e);
+ }
+ public void onBackPressed(){if(!query.isEmpty()||tab!=0){tab=0;query="";rebuild(current);}else super.onBackPressed();}
+ public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);lastInput=SystemClock.elapsedRealtime();}
+ final Runnable tick=new Runnable(){public void run(){
+  long now=SystemClock.elapsedRealtime(),left=Air.end-now;int dim=prefs.getInt("dim",5);
+  String time=android.text.format.DateFormat.format("HH:mm",System.currentTimeMillis()).toString();
+  clock.setText((left>0?"Pausa em "+((left+59999)/60000)+" min     ":"")+time);
+  if(Air.end>0&&left<=0&&Air.active!=null){Air.active.timer(0);Air.active.player.pause();}
+  if(dim>0&&player!=null&&player.isPlaying()&&hasWindowFocus()&&now-lastInput>=dim*60000L){
+   screen.setVisibility(0);screen.setText(at(current).name+"    •    "+time);screen.setTranslationY(0);
+   int n=(int)(now/30000%5)-2;screen.setPadding(0,dp(60+30*n),0,dp(60-30*n));
+  }else screen.setVisibility(8);
+  if(player!=null)render();handler.postDelayed(this,1500);
+ }};
+ protected void onResume(){super.onResume();lastInput=SystemClock.elapsedRealtime();handler.post(tick);}
+ protected void onPause(){handler.removeCallbacks(tick);super.onPause();}
+ protected void onDestroy(){if(link!=null)MediaController.releaseFuture(link);super.onDestroy();}
 }

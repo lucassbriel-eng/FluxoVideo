@@ -1,58 +1,73 @@
 package br.app.radiocel;
-import android.app.*;
+import android.app.PendingIntent;
 import android.content.*;
 import android.os.*;
 import androidx.media3.common.*;
-import androidx.media3.exoplayer.*;
+import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.session.*;
 import java.util.*;
-public class Air extends MediaSessionService {
- static String[][] all={
- {"Portal FM","100,5","Corinto • MG","stm1.matutos.com.br:10918/;"},
- {"Itatiaia","95,7","Belo Horizonte • MG","8903.brasilstream.com.br/stream"},
- {"Alpha FM","101,7","São Paulo • SP","RADIO_ALPHAFM_ADP"},
- {"Nativa FM","95,3","São Paulo • SP","NATIVA_SPAAC"},
- {"BH FM","102,1","Belo Horizonte • MG","BHFMAAC"},
- {"Jovem Pan","99,1","Belo Horizonte • MG","8062.brasilstream.com.br/stream"},
- {"BandNews","89,5","Belo Horizonte • MG","BANDNEWSFM_BHAAC"},
- {"Antena 1","94,7","São Paulo • SP","antenaone.crossradio.com.br/stream/1"},
- {"Band FM","96,1","São Paulo • SP","BANDFM_SPAAC"},
- {"CBN","90,5","São Paulo • SP","CBN_SPAAC"},
- {"Liberdade","101,1","Patos de Minas • MG","8148.brasilstream.com.br/stream"},
- {"Mix FM","107,1","Porto Alegre • RS","MIXFM_POAAAC"},
- {"107 FM","107,5","Belo Horizonte • MG","stm3.srvif.com:8304/;"},
- {"Melodia FM","97,5","Rio de Janeiro • RJ","server01.ouvir.radio.br:8033/stream"},
- {"93 FM","93,3","Rio de Janeiro • RJ","8136.brasilstream.com.br/stream"},
- {"Gospel FM","90,1","São Paulo • SP","shoutcast2.s12.com.br:16002/;stream.nsv&type=mp3"},
- {"Rede Aleluia","99,5","São Paulo • SP","azrmcsoftbroadcast.com.br/listen/rd99fm/rd99fm.aac"},
- {"Sara Brasil","99,7","Brasília • DF","hts07.brascast.com:13482/live"},
- {"Melodia Gospel","96,7","Foz do Iguaçu • PR","srv2.braudio.com.br/7598"},
- {"Rádio Globo","88,1","Rio de Janeiro • RJ","playerservices.streamtheworld.com/api/livestream-redirect/RADIO_GLOBO_RJAAC.aac?dist=site"},
- {"Bandeirantes","90,9","São Paulo • SP","playerservices.streamtheworld.com/api/livestream-redirect/RadioBandeirantesAAC"},
- {"TMC BH","88,7","Belo Horizonte • MG","playerservices.streamtheworld.com/api/livestream-redirect/RT_BHAAC.aac"},
- {"TMC SP","100,1","São Paulo • SP","playerservices.streamtheworld.com/api/livestream-redirect/RT_SPAAC.aac"},
- {"Metropolitana","98,5","São Paulo • SP","ice.fabricahost.com.br/metropolitana985sp"},
- {"Rádio Disney","91,3","São Paulo • SP","playerservices.streamtheworld.com/api/livestream-redirect/DISNEY_BRA_SP_ADP.aac"},
- {"89 A Rádio Rock","89,1","São Paulo • SP","playerservices.streamtheworld.com/api/livestream-redirect/RADIO_89FM_ADP.aac"},
- {"Kiss FM","92,5","São Paulo • SP","playerservices.streamtheworld.com/api/livestream-redirect/RADIO_KISSFM_ADP.aac"},
- {"JB FM","99,9","Rio de Janeiro • RJ","playerservices.streamtheworld.com/api/livestream-redirect/JBFMAAC1.aac"},
- {"NovaBrasil","89,7","São Paulo • SP","playerservices.streamtheworld.com/api/livestream-redirect/NOVABRASIL_SPAAC.aac"},
- {"Clube FM","105,5","Brasília • DF","8157.brasilstream.com.br/stream"}};
- MediaSession session;ExoPlayer player;
- static Air active;static long end;Handler h=new Handler(Looper.getMainLooper());
- Runnable sleep=()->{end=0;player.pause();};
- void timer(int min){h.removeCallbacks(sleep);end=min==0?0:SystemClock.elapsedRealtime()+min*60000L;if(min>0)h.postDelayed(sleep,min*60000L);}
- public void onCreate(){
- super.onCreate();active=this;
- player=new ExoPlayer.Builder(this).setAudioAttributes(AudioAttributes.DEFAULT,true).setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).build();
- List<MediaItem> items=new ArrayList<>();int j=0;
- for(String[] a:all){String u=a[3];if(!u.contains("/"))u="playerservices.streamtheworld.com/api/livestream-redirect/"+u+".aac";
- items.add(new MediaItem.Builder().setMediaId(""+j++).setUri("https://"+u).setMediaMetadata(new MediaMetadata.Builder().setTitle(a[0]).setArtist(a[1]+" FM • "+a[2]).build()).build());}
- player.setMediaItems(items,0,C.TIME_UNSET);
- player.setRepeatMode(Player.REPEAT_MODE_ALL);
+import com.google.common.util.concurrent.*;
 
- session=new MediaSession.Builder(this,player).setSessionActivity(PendingIntent.getActivity(this,0,new Intent(this,Home.class),PendingIntent.FLAG_IMMUTABLE)).build();
+public class Air extends MediaSessionService {
+ static Air active;
+ static long end;
+ final Handler h=new Handler(Looper.getMainLooper());
+ MediaSession session;ExoPlayer player;
+ int attempts;boolean retrying;
+ final Runnable retry=()->{retrying=false;if(player.getPlayWhenReady()){player.prepare();player.play();}};
+ final Runnable stable=()->{if(player.isPlaying())attempts=0;};
+ final Runnable sleep=()->{end=0;player.pause();cancel();};
+ void cancel(){h.removeCallbacks(retry);h.removeCallbacks(stable);retrying=false;attempts=0;}
+ void timer(int min){h.removeCallbacks(sleep);end=min==0?0:SystemClock.elapsedRealtime()+min*60000L;if(min>0)h.postDelayed(sleep,min*60000L);}
+ static synchronized void load(Context c){
+  if(Catalog.stations.size()>30)return;
+  try{
+   org.json.JSONArray data=new org.json.JSONArray(c.getSharedPreferences("tv",0).getString("extra","[]"));
+   for(int n=0;n<data.length();n++){
+    org.json.JSONArray row=data.getJSONArray(n);
+    if(Catalog.cleanURL(row.getString(2))!=null&&Catalog.index(row.getString(0))<0)
+     Catalog.stations.add(new Catalog.Station(row.getString(0),row.getString(1),"","Rádio pela internet","Minhas rádios",row.getString(2),""));
+   }
+  }catch(Exception ignored){}
+ }
+ static MediaItem item(Catalog.Station s){
+  return new MediaItem.Builder().setMediaId(s.id).setUri(s.url)
+   .setMediaMetadata(new MediaMetadata.Builder().setTitle(s.name).setArtist(s.detail()).build()).build();
+ }
+ static List<MediaItem> items(){
+  List<MediaItem> l=new ArrayList<>();for(Catalog.Station s:Catalog.stations)l.add(item(s));return l;
+ }
+ public void onCreate(){
+  super.onCreate();load(this);active=this;
+  player=new ExoPlayer.Builder(this).setAudioAttributes(AudioAttributes.DEFAULT,true).setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).build();
+  int last=Catalog.index(getSharedPreferences("tv",0).getString("last","portal"));
+  player.setMediaItems(items(),Math.max(last,0),C.TIME_UNSET);
+  player.setRepeatMode(Player.REPEAT_MODE_ALL);
+  player.addListener(new Player.Listener(){
+   @Override public void onPlayerError(PlaybackException e){
+    h.removeCallbacks(stable);h.removeCallbacks(retry);retrying=false;
+    if(!player.getPlayWhenReady()||attempts>=4)return;
+    retrying=true;h.postDelayed(retry,2000L<<attempts++);
+   }
+   @Override public void onIsPlayingChanged(boolean playing){
+    h.removeCallbacks(stable);
+    if(playing){h.removeCallbacks(retry);retrying=false;h.postDelayed(stable,30000);
+     MediaItem m=player.getCurrentMediaItem();if(m!=null)getSharedPreferences("tv",0).edit().putString("last",m.mediaId).apply();}
+   }
+   @Override public void onPlayWhenReadyChanged(boolean b,int reason){if(!b)cancel();}
+   @Override public void onMediaItemTransition(MediaItem item,int reason){cancel();}
+  });
+  session=new MediaSession.Builder(this,player).setCallback(new MediaSession.Callback(){
+   @Override public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onSetMediaItems(MediaSession s,MediaSession.ControllerInfo info,List<MediaItem> request,int start,long pos){
+    if(!request.isEmpty()){
+     MediaItem first=request.get(0);int i=Catalog.match(first.requestMetadata.searchQuery);
+     if(i<0)i=Catalog.index(first.mediaId);
+     if(i>=0)return Futures.immediateFuture(new MediaSession.MediaItemsWithStartPosition(items(),i,C.TIME_UNSET));
+    }
+    return Futures.immediateFailedFuture(new IllegalArgumentException("Estação desconhecida"));
+   }
+  }).setSessionActivity(PendingIntent.getActivity(this,0,new Intent(this,Home.class),PendingIntent.FLAG_IMMUTABLE)).build();
  }
  public MediaSession onGetSession(MediaSession.ControllerInfo c){return session;}
- public void onDestroy(){active=null;timer(0);session.release();player.release();super.onDestroy();}
+ public void onDestroy(){active=null;timer(0);cancel();session.release();player.release();super.onDestroy();}
 }
