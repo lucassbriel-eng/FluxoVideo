@@ -40,7 +40,7 @@ public class Air extends MediaSessionService {
  public void onCreate(){
   super.onCreate();load(this);active=this;
   player=new ExoPlayer.Builder(this).setAudioAttributes(AudioAttributes.DEFAULT,true).setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).build();
-  int last=Catalog.index(getSharedPreferences("tv",0).getString("last","portal"));
+  int last=Catalog.index("portal");
   player.setMediaItems(items(),Math.max(last,0),C.TIME_UNSET);
   player.setRepeatMode(Player.REPEAT_MODE_ALL);
   player.addListener(new Player.Listener(){
@@ -52,9 +52,13 @@ public class Air extends MediaSessionService {
    @Override public void onIsPlayingChanged(boolean playing){
     h.removeCallbacks(stable);
     if(playing){h.removeCallbacks(retry);retrying=false;h.postDelayed(stable,30000);
-     MediaItem m=player.getCurrentMediaItem();if(m!=null)getSharedPreferences("tv",0).edit().putString("last",m.mediaId).apply();}
+}
    }
-   @Override public void onPlayWhenReadyChanged(boolean b,int reason){if(!b)cancel();}
+   @Override public void onPlayWhenReadyChanged(boolean b,int reason){
+    if(!b)cancel();
+    MediaItem m=player.getCurrentMediaItem();
+    if(m!=null && m.mediaId.equals("portal"))android.util.Log.i("RadioVoz","portal playWhenReady="+b);
+   }
    @Override public void onMediaItemTransition(MediaItem item,int reason){cancel();}
   });
   session=new MediaSession.Builder(this,player).setCallback(new MediaSession.Callback(){

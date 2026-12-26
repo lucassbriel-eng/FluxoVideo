@@ -2,7 +2,13 @@ plugins { id 'com.android.application' version '8.7.3' }
 android {
  namespace 'br.app.radiocel'
  compileSdk 35
- defaultConfig { applicationId 'br.app.radiovoz.tv2'; minSdk 26; targetSdk 35; versionCode 20; versionName '2.0-beta' }
+ defaultConfig { minSdk 26; targetSdk 35; versionCode 21; versionName '2.1-beta' }
+ buildFeatures { buildConfig true }
+ flavorDimensions += 'device'
+ productFlavors {
+  tv { dimension 'device'; applicationId 'br.app.radiovoz.tv21' }
+  mobile { dimension 'device'; applicationId 'br.app.radiovoz.mobile21' }
+ }
 }
 dependencies {
  implementation 'androidx.media3:media3-exoplayer:1.5.1'

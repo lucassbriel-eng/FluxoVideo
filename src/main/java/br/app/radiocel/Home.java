@@ -16,6 +16,7 @@ import java.util.*;
 import org.json.*;
 
 public class Home extends Activity {
+ static final boolean MOBILE="mobile".equals(BuildConfig.FLAVOR);
  static final int PAPER=0xfffbfaff, MUTED=0xffc1bed6, MINT=0xff88f7cf, INK=0xff131226, LILAC=0xffc8baff;
  SharedPreferences prefs;
  final Handler handler=new Handler(Looper.getMainLooper());
@@ -45,8 +46,10 @@ public class Home extends Activity {
  int focus(){return visible.isEmpty()?-1:visible.get(selected);}
  public void onCreate(Bundle b){
   super.onCreate(b);prefs=getSharedPreferences("tv",0);Air.load(this);
-  current=Math.max(0,Catalog.index(prefs.getString("last","portal")));
+  current=Catalog.index("portal");
   root=new FrameLayout(this);root.setBackgroundColor(0xff0e0d1c);setContentView(root);
+  if(MOBILE)phone();
+  else{
   LinearLayout page=layout(true);page.setPadding(dp(36),dp(18),dp(36),dp(16));root.addView(page,-1,-1);
   LinearLayout bar=layout(false);ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.radio);bar.addView(logo,dp(40),dp(40));
   flex(bar,text("  Rádio Voz",22,PAPER,true));clock=text("",16,MUTED,false);bar.addView(clock);page.addView(bar,-1,dp(48));
@@ -65,7 +68,10 @@ public class Home extends Activity {
   list=layout(true);right.addView(list,new LinearLayout.LayoutParams(-1,0,1));
   page.addView(text("↑ ↓  Escolher      ◀ ▶  Categoria      OK  Ouvir      Segure OK  Favoritar      ☰  Menu",14,MUTED,false),-1,dp(32));
   screen=text("",22,0xffaaa6c4,true);screen.setGravity(17);screen.setBackgroundColor(0xff050509);root.addView(screen,-1,-1);screen.setVisibility(8);
-  rebuild(current);render();handle(getIntent());
+  }
+  rebuild(current);render();
+  if(b==null && !Intent.ACTION_MAIN.equals(getIntent().getAction()))handle(getIntent());
+  else if(b==null)pending=current;
   link=new MediaController.Builder(this,new SessionToken(this,new ComponentName(this,Air.class))).buildAsync();
   link.addListener(()->{if(isDestroyed()||isFinishing())return;try{
    player=link.get();player.addListener(new Player.Listener(){public void onEvents(Player p,Player.Events e){render();}});
@@ -73,7 +79,11 @@ public class Home extends Activity {
   }catch(Exception e){signal.setText("FALHA AO INICIAR");}},this::runOnUiThread);
  }
  void handle(Intent i){
-  if(i==null||!("android.media.action.MEDIA_PLAY_FROM_SEARCH".equals(i.getAction())||Intent.ACTION_SEARCH.equals(i.getAction())))return;
+  if(i==null)return;
+  if(Intent.ACTION_MAIN.equals(i.getAction())){
+   tab=0;query="";int portal=Catalog.index("portal");rebuild(portal);tune(portal);return;
+  }
+  if(!("android.media.action.MEDIA_PLAY_FROM_SEARCH".equals(i.getAction())||Intent.ACTION_SEARCH.equals(i.getAction())))return;
   String q=i.getStringExtra("query");int id=Catalog.match(q);
   tab=0;query="";if(id>=0){rebuild(id);tune(id);}
   else{query=Catalog.norm(q==null?"":q);rebuild(-1);toast("Selecione a estação pelo controle");}
@@ -90,6 +100,7 @@ public class Home extends Activity {
   selected=Math.max(0,visible.indexOf(target));drawRows();
  }
  void drawRows(){
+  if(MOBILE){phoneRows();return;}
   list.removeAllViews();int count=visible.size();
   filter.setText("‹   "+(query.isEmpty()?filters[tab]:query)+"   ›      "+(count==0?0:selected+1)+" / "+count);
   if(count==0){list.addView(text(tab==1?"Segure OK em uma estação para salvar.":tab==6?"Abra Menu para adicionar uma rádio.":"Nenhuma rádio encontrada.",15,MUTED,false));return;}
@@ -118,7 +129,7 @@ public class Home extends Activity {
   signal.setText(state);buttons.setText(error&&!trying?"↻  Tentar outra vez":paused?"▶  Ouvir":"Ⅱ  Pausar");
   CharSequence title=player==null?null:player.getMediaMetadata().title;
   track.setText(playing&&title!=null&&!title.toString().equals(s.name)?title:s.group);
-  if(playing)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+  if(playing&&!MOBILE)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
  }
  void tune(int i){
   if(i<0)return;
@@ -135,17 +146,81 @@ public class Home extends Activity {
   int i=focus();if(i<0)return;boolean add=!fav(i);
   prefs.edit().putBoolean("star:"+at(i).id,add).apply();rebuild(i);toast(add?"Favorita salva":"Removida das favoritas");
  }
+ LinearLayout chips;
+ ScrollView scroll;
+ TextView action(String value,String label,int size,int fg,int bg,Runnable click){
+  TextView t=text(value,size,fg,true);t.setGravity(Gravity.CENTER);t.setBackground(box(bg,22));
+  t.setMinHeight(dp(48));t.setMinWidth(dp(48));t.setFocusable(true);
+  t.setContentDescription(label);t.setOnClickListener(v->click.run());return t;
+ }
+ void phone(){
+  root.setOnApplyWindowInsetsListener((v,insets)->{
+   v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;
+  });
+  LinearLayout frame=layout(true);frame.setPadding(dp(16),dp(4),dp(16),0);root.addView(frame,-1,-1);
+  LinearLayout top=layout(false);ImageView icon=new ImageView(this);icon.setImageResource(R.drawable.radio);top.addView(icon,dp(36),dp(36));
+  flex(top,text("  Rádio Voz",20,PAPER,true));
+  top.addView(action("Buscar","Buscar rádio",14,LILAC,0,this::search),dp(70),dp(48));
+  top.addView(action("☰","Menu",22,PAPER,0,this::menu),dp(48),dp(48));frame.addView(top,-1,dp(56));
+  scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);frame.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+  LinearLayout page=layout(true);scroll.addView(page,-1,-2);
+  LinearLayout hero=layout(true);hero.setPadding(dp(18),dp(14),dp(18),dp(16));
+  GradientDrawable ink=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff553da2,0xff302665,0xff211d40});ink.setCornerRadius(dp(24));hero.setBackground(ink);
+  LinearLayout status=layout(false);signal=text("",12,MINT,true);flex(status,signal);clock=text("",12,MUTED,false);status.addView(clock);hero.addView(status,-1,dp(24));
+  station=text("",28,PAPER,true);hero.addView(station,-1,dp(42));
+  LinearLayout info=layout(false);frequency=text("",15,LILAC,true);info.addView(frequency);subtitle=text("",14,PAPER,false);subtitle.setPadding(dp(10),0,0,0);flex(info,subtitle);hero.addView(info,-1,dp(24));
+  track=text("",13,MUTED,false);hero.addView(track,-1,dp(32));
+  LinearLayout controls=layout(false);
+  controls.addView(action("◀","Estação anterior",18,PAPER,0x22000000,()->step(-1)),dp(48),dp(48));
+  controls.addView(new View(this),dp(8),1);
+  buttons=action("Ouvir","Reproduzir ou pausar",15,INK,0xffe4dcff,this::toggle);flex(controls,buttons);
+  controls.addView(new View(this),dp(8),1);
+  controls.addView(action("▶","Próxima estação",18,PAPER,0x22000000,()->step(1)),dp(48),dp(48));
+  hero.addView(controls,-1,dp(48));page.addView(hero,-1,-2);
+  HorizontalScrollView h=new HorizontalScrollView(this);h.setHorizontalScrollBarEnabled(false);
+  chips=layout(false);h.addView(chips,-2,-1);page.addView(h,-1,dp(68));
+  filter=text("",14,MUTED,true);page.addView(filter,-1,dp(32));
+  list=layout(true);page.addView(list,-1,-2);
+ }
+ void phoneStar(int n){
+  boolean add=!fav(n);prefs.edit().putBoolean("star:"+at(n).id,add).apply();
+  rebuild(n);toast(add?"Favorita salva":"Removida das favoritas");
+ }
+ void phoneRows(){
+  chips.removeAllViews();
+  for(int j=0;j<filters.length;j++){
+   int k=j;boolean on=tab==j&&query.isEmpty();
+   TextView chip=action(filters[k],filters[k],14,on?INK:PAPER,on?MINT:0xff27243e,()->{tab=k;query="";rebuild(current);scroll.scrollTo(0,0);});
+   chip.setPadding(dp(16),0,dp(16),0);chip.setSelected(on);chips.addView(chip,-2,dp(48));chips.addView(new View(this),dp(8),1);
+  }
+  filter.setText((query.isEmpty()?filters[tab]:"Busca • "+query)+"   ·   "+visible.size());
+  list.removeAllViews();
+  if(visible.isEmpty())list.addView(text(tab==1?"Toque no coração para favoritar.":tab==6?"Adicione uma rádio pelo Menu.":"Nenhuma rádio encontrada.",14,MUTED,false),-1,dp(54));
+  for(int n:visible){
+   Catalog.Station s=at(n);boolean on=n==current;
+   LinearLayout row=layout(false);row.setBackground(box(on?0xff342858:0xff19182e,16));row.setPadding(dp(12),0,dp(4),0);
+   LinearLayout names=layout(true);names.addView(text(s.name,16,on?MINT:PAPER,true));names.addView(text(s.detail(),13,MUTED,false));flex(row,names);
+   row.setFocusable(true);row.setOnClickListener(v->{selected=visible.indexOf(n);tune(n);scroll.smoothScrollTo(0,0);});
+   row.setOnLongClickListener(v->{selected=visible.indexOf(n);if(s.group.equals("Minhas rádios"))remove();else phoneStar(n);return true;});
+   row.addView(action(fav(n)?"♥":"♡",(fav(n)?"Desfavoritar ":"Favoritar ")+s.name,24,fav(n)?MINT:LILAC,0,()->phoneStar(n)),dp(52),dp(54));
+   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(68));lp.bottomMargin=dp(6);list.addView(row,lp);
+  }
+ }
+ void search(){EditText e=new EditText(this);e.setSingleLine();e.setHint("Nome, cidade ou frequência");
+     new AlertDialog.Builder(this).setTitle("Buscar").setView(e).setPositiveButton("Buscar",(a,n)->{tab=0;query=Catalog.norm(e.getText().toString());rebuild(-1);if(MOBILE)scroll.scrollTo(0,0);}).setNegativeButton("Cancelar",null).show();}
  void menu(){
-  new AlertDialog.Builder(this).setTitle("Rádio Voz 2").setItems(new String[]{"Buscar rádio ou cidade","Categorias","Adicionar ou remover favorito","Temporizador","Adicionar rádio por link HTTPS","Remover rádio pessoal","Protetor de tela","Diagnóstico","Parar e sair"},(d,i)->{
+  String[] actions={"Buscar rádio ou cidade","Categorias","Adicionar ou remover favorito","Temporizador","Adicionar rádio por link HTTPS","Remover rádio pessoal","Protetor de tela","Diagnóstico","Parar e sair"};
+  if(MOBILE){actions[2]="Favorito da rádio atual";actions[6]="Compartilhar nome da rádio";}
+  new AlertDialog.Builder(this).setTitle("Rádio Voz 2.1").setItems(actions,(d,i)->{
    switch(i){
-    case 0:EditText e=new EditText(this);e.setSingleLine();e.setHint("Nome, cidade ou frequência");
-     new AlertDialog.Builder(this).setTitle("Buscar").setView(e).setPositiveButton("Buscar",(a,n)->{tab=0;query=Catalog.norm(e.getText().toString());rebuild(-1);}).setNegativeButton("Cancelar",null).show();break;
+    case 0:search();break;
     case 1:new AlertDialog.Builder(this).setTitle("Categorias").setItems(filters,(a,n)->{tab=n;query="";rebuild(current);}).show();break;
-    case 2:star();break;
+    case 2:if(MOBILE)phoneStar(current);else star();break;
     case 3:new AlertDialog.Builder(this).setTitle("Pausar em").setItems(new String[]{"15 minutos","30 minutos","45 minutos","1 hora","2 horas","Desativar"},(a,n)->{if(Air.active!=null)Air.active.timer(new int[]{15,30,45,60,120,0}[n]);}).show();break;
     case 4:custom();break;
-    case 5:remove();break;
-    case 6:new AlertDialog.Builder(this).setTitle("Escurecer durante a reprodução").setItems(new String[]{"Após 2 minutos","Após 5 minutos","Após 15 minutos","Desativar"},(a,n)->prefs.edit().putInt("dim",new int[]{2,5,15,0}[n]).apply()).show();break;
+    case 5:if(MOBILE){if(!at(current).group.equals("Minhas rádios")){toast("Toque e segure uma rádio pessoal na lista para remover");break;}tab=6;query="";rebuild(current);}remove();break;
+    case 6:if(MOBILE){startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,at(current).name+" • "+at(current).detail()),"Compartilhar"));break;}
+    new AlertDialog.Builder(this).setTitle("Escurecer durante a reprodução").setItems(new String[]{"Após 2 minutos","Após 5 minutos","Após 15 minutos","Desativar"},(a,n)->prefs.edit().putInt("dim",new int[]{2,5,15,0}[n]).apply()).show();break;
     case 7:diagnose();break;
     case 8:if(player!=null)player.stop();if(Air.active!=null){Air.active.cancel();Air.active.timer(0);Air.active.player.pause();Air.active.stopSelf();}finish();break;
    }
@@ -184,14 +259,14 @@ public class Home extends Activity {
  @Override public boolean dispatchKeyEvent(KeyEvent e){
   int k=e.getKeyCode();boolean down=e.getAction()==0;
   lastInput=SystemClock.elapsedRealtime();
-  if(screen.getVisibility()==0&&down){screen.setVisibility(8);consume=true;}
+  if(!MOBILE&&screen.getVisibility()==0&&down){screen.setVisibility(8);consume=true;}
   if(consume){if(!down)consume=false;return true;}
-  if(k==23||k==66){
+  if(!MOBILE&&(k==23||k==66)){
    if(down){if(e.getRepeatCount()==0)held=false;else if(!held){held=true;star();}}
    else if(!held&&!e.isCanceled()){if(focus()==current){toggle();}else tune(focus());}
    return true;
   }
-  if(k==82||k==19||k==20||k==21||k==22||k==85||k==87||k==88){
+  if(k==82||(!MOBILE&&(k==19||k==20||k==21||k==22))||k==85||k==87||k==88){
    if(!down)return true;
    if(k==19||k==20){if(!visible.isEmpty()){selected=(selected+(k==19?-1:1)+visible.size())%visible.size();drawRows();}}
    else if(e.getRepeatCount()==0){
@@ -208,10 +283,10 @@ public class Home extends Activity {
   String time=android.text.format.DateFormat.format("HH:mm",System.currentTimeMillis()).toString();
   clock.setText((left>0?"Pausa em "+((left+59999)/60000)+" min     ":"")+time);
   if(Air.end>0&&left<=0&&Air.active!=null){Air.active.timer(0);Air.active.player.pause();}
-  if(dim>0&&player!=null&&player.isPlaying()&&hasWindowFocus()&&now-lastInput>=dim*60000L){
+  if(!MOBILE&&dim>0&&player!=null&&player.isPlaying()&&hasWindowFocus()&&now-lastInput>=dim*60000L){
    screen.setVisibility(0);screen.setText(at(current).name+"    •    "+time);screen.setTranslationY(0);
    int n=(int)(now/30000%5)-2;screen.setPadding(0,dp(60+30*n),0,dp(60-30*n));
-  }else screen.setVisibility(8);
+  }else if(!MOBILE)screen.setVisibility(8);
   if(player!=null)render();handler.postDelayed(this,1500);
  }};
  protected void onResume(){super.onResume();lastInput=SystemClock.elapsedRealtime();handler.post(tick);}

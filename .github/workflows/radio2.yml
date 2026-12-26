@@ -1,7 +1,7 @@
-name: Rádio Voz 2
+name: Rádio Voz 2.1
 on:
   push:
-    branches: [radio-voz-2]
+    branches: [radio-voz-2.1]
 permissions:
   contents: read
 jobs:
@@ -24,9 +24,13 @@ jobs:
           javac -d tests Verify.java src/main/java/br/app/radiocel/Catalog.java
           java -ea -cp tests br.app.radiocel.Verify
           gradle --console=plain assembleDebug
-          cp build/outputs/apk/debug/*.apk Radio-Voz-2.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose Radio-Voz-2.apk
-          sha256sum Radio-Voz-2.apk > SHA256SUMS.txt
+          cp build/outputs/apk/tv/debug/*.apk Radio-Voz-TV-2.1.apk
+          cp build/outputs/apk/mobile/debug/*.apk Radio-Voz-Mobile-2.1.apk
+          for apk in Radio-*.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -E "package:|application-label:|leanback-launchable-activity:"
+          done
+          sha256sum Radio-*.apk > SHA256SUMS.txt
       - name: Instalação e controle em Android 11
         run: |
           sudo chgrp "$(id -gn)" /dev/kvm
@@ -54,10 +58,14 @@ jobs:
           adb shell input keyevent 82
           adb shell wm size 1920x1080
           adb shell wm density 240
-          adb install Radio-Voz-2.apk
-          pkg=br.app.radiovoz.tv2
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb install Radio-Voz-TV-2.1.apk
+          adb install Radio-Voz-Mobile-2.1.apk
+          pkg=br.app.radiovoz.tv21
           activity="$pkg/br.app.radiocel.Home"
-          adb shell am start -W -n "$activity"
+          adb logcat -c
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -n "$activity"
           sleep 6
           adb logcat -b crash -d | head -40
           adb shell dumpsys window | grep mCurrentFocus | grep radiovoz
@@ -69,6 +77,10 @@ jobs:
             grep -o "$1" /tmp/ui.xml
           }
           screen 'Portal FM'
+          adb logcat -d -s RadioVoz | grep 'portal playWhenReady=true'
+          adb shell input keyevent 23
+          sleep 1
+          adb logcat -d -s RadioVoz | grep 'portal playWhenReady=false'
           adb shell input keyevent 20
           adb shell input keyevent --longpress 23
           adb shell input keyevent 22
@@ -86,11 +98,50 @@ jobs:
           adb shell dumpsys media_session | grep radiovoz | head -8
           adb logcat -b crash -d | head -35
           adb shell dumpsys window | grep mCurrentFocus | grep radiovoz
+          adb shell am force-stop "$pkg"
+          adb shell wm size 1080x2220
+          adb shell wm density 420
+          sleep 3
+          pkg=br.app.radiovoz.mobile21
+          activity="$pkg/br.app.radiocel.Home"
+          adb logcat -c
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$activity"
+          sleep 4
+          screen 'Portal FM'
+          adb logcat -d -s RadioVoz | grep 'portal playWhenReady=true'
+          tap(){
+            python3 - "$1" <<'PYTHON'
+          import sys,re,subprocess,xml.etree.ElementTree as ET
+          item=next(e for e in ET.parse('/tmp/ui.xml').iter('node') if e.get('content-desc')==sys.argv[1])
+          a,b,c,d=map(int,re.findall('[0-9]+',item.get('bounds')))
+          subprocess.run(['adb','shell','input','tap',str((a+c)//2),str((b+d)//2)],check=True)
+          PYTHON
+          }
+          tap 'Reproduzir ou pausar'
+          sleep 1
+          adb logcat -d -s RadioVoz | grep 'portal playWhenReady=false'
+          adb shell wm density 400
+          sleep 2
+          test "$(adb logcat -d -s RadioVoz | grep -c 'portal playWhenReady=true')" -eq 1
+          screen 'Portal FM'
+          tap 'Favoritar Itatiaia'
+          sleep 1
+          adb shell run-as "$pkg" cat shared_prefs/tv.xml | grep 'star:itatiaia'
+          tap 'Buscar rádio'
+          screen 'Nome, cidade ou frequência'
+          adb shell input text Corinto
+          adb shell input keyevent 4
+          adb shell am force-stop "$pkg"
+          adb logcat -c
+          adb shell am start -W -n "$activity" -a android.media.action.MEDIA_PLAY_FROM_SEARCH --es query evangelica
+          screen '107 FM'
+          if adb logcat -d -s RadioVoz | grep 'portal playWhenReady=true'; then exit 1; fi
+          adb shell dumpsys window | grep mCurrentFocus | grep radiovoz
       - uses: actions/upload-artifact@v4
         with:
-          name: radio2
+          name: radio21
           path: |
-            Radio-Voz-2.apk
+            Radio-Voz-*.apk
             SHA256SUMS.txt
   publish:
     needs: apk
@@ -100,9 +151,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: radio2
+          name: radio21
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum -c SHA256SUMS.txt
-          gh release create radio-voz-2 Radio-Voz-2.apk SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Rádio Voz 2 • Fire TV" --notes "30 estações, URLs pessoais, favoritos por ID, temporizador e reconexão. Assinatura de teste, instalação em paralelo. Sinais ao vivo e Alexa dependem da rede e do dispositivo."
+          gh release create radio-voz-2.1 Radio-Voz-*.apk SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Rádio Voz 2.1 • Portal FM • TV e celular" --notes "Abertura automática na Portal FM de Corinto. Escolha o APK Mobile para celular ou TV para Fire TV. Android 8+, assinatura de teste, instalação paralela. O áudio ao vivo depende da conexão com a emissora."
