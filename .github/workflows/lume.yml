@@ -32,6 +32,38 @@ jobs:
           python3 tests/browser.py
           python3 tests/youtube.py
           python3 tests/redirects.py
+      - name: Instalar e abrir em Android 11
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          image="system-images;android-30;default;x86_64"
+          sdkmanager "$image" "emulator" >/dev/null
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd -n radio -k "$image" --device pixel --force <<< no
+          if [ ! -f "$ANDROID_AVD_HOME/radio.ini" ]; then
+            ini="$(find "$HOME" -type f -name radio.ini -print -quit)"
+            test -n "$ini"
+            export ANDROID_AVD_HOME="$(dirname "$ini")"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -w radio
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd radio -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader_indirect -camera-back none > /tmp/emu.log 2>&1 &
+          pid=$!
+
+          timeout 90 adb wait-for-device || { tail /tmp/emu.log; exit 1; }
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell input keyevent 82
+          adb install Lume-1.1-beta.apk
+          adb shell am start -W -n br.app.lumeguard.beta11/.Hub
+          sleep 8
+          adb logcat -b crash -d | head -40
+          adb shell dumpsys window | grep mCurrentFocus | grep lumeguard
+          adb shell uiautomator dump /sdcard/panel.xml
+          adb exec-out cat /sdcard/panel.xml | grep -o 'YouTube'
       - uses: actions/upload-artifact@v4
         with:
           name: Lume

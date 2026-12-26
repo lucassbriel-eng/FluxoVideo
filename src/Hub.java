@@ -324,7 +324,6 @@ public class Hub extends Activity {
    if(active()==w)caption.setText(Engine.host(u));CookieManager.getInstance().flush();
    if(handler==null&&db.filter(Engine.host(u)))w.evaluateJavascript(db.injection(movie),null);
   }
-  public boolean onRenderProcessGone(WebView w,RenderProcessGoneDetail detail){close(movie?2:1);say("Página encerrada pelo Android");return true;}
  }
  void stopDeck(){starting=false;stopService(new Intent(this,Deck.class));}
  void control(String cmd){
